@@ -6,8 +6,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as turf from "@turf/turf";
 import { useZoning } from "@/context/ZoningContext";
 import { computeMassingProfile, computeFloorFootprints } from "@/utils/massingLogic";
+import { HelpCircle } from "lucide-react";
 
-export default function Map() {
+interface MapProps {
+  onOpenWizard?: () => void;
+}
+
+export default function Map({ onOpenWizard }: MapProps) {
   const { 
     selectedBBLs, setSelectedBBLs, 
     lotData,
@@ -575,6 +580,17 @@ export default function Map() {
       
       {/* MAP CONTROLS HUD */}
       <div className="absolute bottom-6 right-6 flex flex-col items-end gap-2 z-30 no-print">
+        {onOpenWizard && (
+          <button
+            onClick={onOpenWizard}
+            title="Open Getting Started Guide"
+            className="bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 text-[10px] font-black text-slate-700 hover:text-blue-600 hover:bg-white transition-all active:scale-95 flex items-center gap-2"
+          >
+            <HelpCircle size={14} className="text-blue-600" />
+            <span>TOUR / GUIDE</span>
+          </button>
+        )}
+
         <div className="bg-white/95 backdrop-blur-md p-1 rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 flex flex-col gap-1">
           <button 
             onClick={() => setMapMode(mapMode === '2D' ? '3D' : '2D')}

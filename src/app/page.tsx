@@ -51,7 +51,7 @@ export default function Home() {
 
   return (
     <main className="flex flex-col md:flex-row h-screen w-full overflow-hidden relative bg-slate-50">
-      <Header onOpenWizard={() => setShowWizard(true)} />
+      <Header />
 
       {/* Discovery Wizard Overlay */}
       {showWizard && <DiscoveryWizard onClose={() => setShowWizard(false)} />}
@@ -96,7 +96,7 @@ export default function Home() {
         flex-1 relative transition-all duration-500
         ${selectedBBLs.length > 0 ? 'h-[55vh] md:h-full' : 'h-full'}
       `}>
-        <Map />
+        <Map onOpenWizard={() => setShowWizard(true)} />
         <ScenarioOverlay />
         
         {/* Welcome overlay when no lot selected */}
