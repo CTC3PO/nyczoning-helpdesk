@@ -33,6 +33,7 @@ export default function Sidebar() {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [persona, setPersona] = useState<"developer" | "citizen" | "architect">("developer");
   const [applyFresh, setApplyFresh] = useState(false);
+  const [applyMIH, setApplyMIH] = useState(false);
   const [applyTransit, setApplyTransit] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
@@ -1346,7 +1347,11 @@ export default function Sidebar() {
                           maxCommFAR={parseFloat(lotData?.metadata?.maxCommFAR) || 0}
                           currentFloors={floorsList}
                           zoningDistrict={lotData?.zoningDistricts?.[0] || ""}
-                          onApplyScenario={(newFloors) => setFloorsList(newFloors)}
+                          onApplyScenario={(newFloors, mih, fresh) => {
+                            setFloorsList(newFloors);
+                            if (mih !== undefined) setApplyMIH(mih);
+                            if (fresh !== undefined) setApplyFresh(fresh);
+                          }}
                         />
                       </div>
 
@@ -1366,8 +1371,8 @@ export default function Sidebar() {
                             {applyFresh ? <div className="w-2 h-2 bg-emerald-500 rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]" /> : <div className="w-2 h-2 bg-slate-100 rounded-full border border-slate-200" />}
                           </button>
                           <button 
-                            onClick={() => setApplyTransit(!applyTransit)}
-                            className={`group flex items-center justify-between p-3 rounded-xl border transition-all ${applyTransit ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm' : 'bg-white border-slate-200 text-slate-400'}`}
+                            onClick={() => setApplyMIH(!applyMIH)}
+                            className={`group flex items-center justify-between p-3 rounded-xl border transition-all ${applyMIH ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm' : 'bg-white border-slate-200 text-slate-400'}`}
                           >
                             <div className="flex flex-col items-start">
                               <GlossaryTooltip termId="mih">
@@ -1375,7 +1380,7 @@ export default function Sidebar() {
                               </GlossaryTooltip>
                               <span className="text-[8px] opacity-60 font-bold uppercase">Incl. Housing</span>
                             </div>
-                            {applyTransit ? <div className="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]" /> : <div className="w-2 h-2 bg-slate-100 rounded-full border border-slate-200" />}
+                            {applyMIH ? <div className="w-2 h-2 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]" /> : <div className="w-2 h-2 bg-slate-100 rounded-full border border-slate-200" />}
                           </button>
                         </div>
 
