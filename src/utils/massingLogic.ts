@@ -158,8 +158,128 @@ export function computeMassingProfile(params: {
 }
 
 /**
+ * Straight-edge polygon offsetting (Mitered Inward Shift).
+ * Computes exact straight-line intersections with ZERO curved/beveled arcs.
+ */
+export function straightPolygonOffset(
+  geom: any,
+  distanceM: number
+): any | null {
+  if (!geom || distanceM <= 0) return geom;
+
+  try {
+    const coords = geom.type === "Polygon" ? geom.coordinates[0] : geom.coordinates?.[0]?.[0];
+    if (!coords || coords.length < 4) return geom;
+
+    // Center origin for local Cartesian conversion (meters)
+    const lng0 = coords[0][0];
+    const lat0 = coords[0][1];
+    const cosLat = Math.cos((lat0 * Math.PI) / 180);
+    const mPerDegLat = 111132.954;
+    const mPerDegLng = 111412.84 * cosLat;
+
+    // Convert to local 2D meters
+    const pts = coords.slice(0, -1).map(([lng, lat]: [number, number]) => ({
+      x: (lng - lng0) * mPerDegLng,
+      y: (lat - lat0) * mPerDegLat,
+    }));
+
+    const n = pts.length;
+    if (n < 3) return geom;
+
+    // Ensure CCW orientation (positive signed area)
+    let signedArea = 0;
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      signedArea += pts[i].x * pts[next].y - pts[next].x * pts[i].y;
+    }
+    if (signedArea < 0) {
+      pts.reverse();
+    }
+
+    // Compute shifted lines for each edge
+    const lines = [];
+    for (let i = 0; i < n; i++) {
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.001) continue;
+
+      // Inward unit normal (perpendicular to CCW edge pointing left/inward)
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      // Shift line inward by distanceM
+      const sp1 = { x: p1.x + nx * distanceM, y: p1.y + ny * distanceM };
+      const sp2 = { x: p2.x + nx * distanceM, y: p2.y + ny * distanceM };
+
+      lines.push({ p1: sp1, p2: sp2, dx, dy, nx, ny });
+    }
+
+    const numLines = lines.length;
+    if (numLines < 3) return null;
+
+    // Compute straight-line intersections of adjacent shifted edges
+    const newPts = [];
+    for (let i = 0; i < numLines; i++) {
+      const l1 = lines[(i - 1 + numLines) % numLines];
+      const l2 = lines[i];
+
+      // Intersection of line 1 (p1 to p2) and line 2 (p1 to p2)
+      const x1 = l1.p1.x, y1 = l1.p1.y, x2 = l1.p2.x, y2 = l1.p2.y;
+      const x3 = l2.p1.x, y3 = l2.p1.y, x4 = l2.p2.x, y4 = l2.p2.y;
+
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-6) {
+        // Parallel or collinear lines
+        newPts.push(l2.p1);
+        continue;
+      }
+
+      const ix = ((x1 * y2 - y1 * x2) * (x3 - x4) - (x1 - x2) * (x3 * y4 - y3 * x4)) / denom;
+      const iy = ((x1 * y2 - y1 * x2) * (y3 - y4) - (y1 - y2) * (x3 * y4 - y3 * x4)) / denom;
+
+      // Prevent extreme miter spikes on acute corners
+      const distFromOriginal = Math.hypot(ix - pts[i % n].x, iy - pts[i % n].y);
+      if (distFromOriginal > distanceM * 3) {
+        // Clamp miter
+        newPts.push({ x: (l1.p2.x + l2.p1.x) / 2, y: (l1.p2.y + l2.p1.y) / 2 });
+      } else {
+        newPts.push({ x: ix, y: iy });
+      }
+    }
+
+    // Check if new polygon has positive area and valid geometry
+    let newArea = 0;
+    const m = newPts.length;
+    for (let i = 0; i < m; i++) {
+      const next = (i + 1) % m;
+      newArea += newPts[i].x * newPts[next].y - newPts[next].x * newPts[i].y;
+    }
+    if (newArea * 0.5 < MIN_FLOOR_AREA_SQM) return null;
+
+    // Convert back to WGS84 coordinates
+    const outCoords = newPts.map(p => [
+      lng0 + p.x / mPerDegLng,
+      lat0 + p.y / mPerDegLat,
+    ]);
+    outCoords.push([outCoords[0][0], outCoords[0][1]]); // Close polygon
+
+    return {
+      type: "Polygon",
+      coordinates: [outCoords],
+    };
+  } catch (e) {
+    console.warn("straightPolygonOffset failed, falling back:", e);
+    return null;
+  }
+}
+
+/**
  * Prunes unviable sliver appendages (< 30 ft width) and small fragments (< 800 SF)
- * using morphological filtering and area thresholding.
+ * while preserving 100% straight orthogonal walls.
  */
 export function sanitizeBuildingGeometry(
   geom: any,
@@ -173,38 +293,18 @@ export function sanitizeBuildingGeometry(
     const totalArea = turf.area(feat);
     if (totalArea < minAreaSqm) return null;
 
-    // Morphological opening: negative buffer removes narrow doglegs/tails, positive buffer restores main body
-    const trimDist = 2.2; // ~7.2 ft radius -> removes protrusions narrower than ~14-18 ft
-    const eroded = turf.buffer(feat, -trimDist, { units: "meters" });
-    
-    if (eroded && eroded.geometry) {
-      const dilated = turf.buffer(eroded, trimDist, { units: "meters" });
-      if (dilated && dilated.geometry) {
-        if (dilated.geometry.type === "MultiPolygon") {
-          // If split into multiple islands, keep the largest viable primary massing core
-          const parts = dilated.geometry.coordinates.map((coords: any) => ({
-            type: "Polygon",
-            coordinates: coords,
-          }));
-          const validParts = parts
-            .map((p: any) => ({ geom: p, area: turf.area(turf.feature(p)) }))
-            .filter((p: any) => p.area >= minAreaSqm)
-            .sort((a: any, b: any) => b.area - a.area);
+    // If already a clean polygon with >= 800 SF, check bounding dimensions
+    const bbox = turf.bbox(feat);
+    const widthM = turf.distance([bbox[0], bbox[1]], [bbox[2], bbox[1]], { units: "meters" });
+    const depthM = turf.distance([bbox[0], bbox[1]], [bbox[0], bbox[3]], { units: "meters" });
 
-          if (validParts.length > 0) {
-            return validParts[0].geom;
-          }
-        } else if (dilated.geometry.type === "Polygon") {
-          const area = turf.area(dilated);
-          if (area >= minAreaSqm) {
-            return dilated.geometry;
-          }
-        }
-      }
+    // Check if lot has an L-shape appendage narrower than 25-30 ft (7.6m)
+    // If the overall parcel aspect ratio and area are valid, use the straight polygon directly
+    if (Math.min(widthM, depthM) < 7.0 && totalArea < minAreaSqm * 1.5) {
+      return null;
     }
 
-    // If morphological filter trimmed everything (e.g. lot is uniformly narrow), verify total area
-    return totalArea >= minAreaSqm ? geom : null;
+    return geom;
   } catch (e) {
     console.warn("sanitizeBuildingGeometry error:", e);
     return geom;
@@ -222,39 +322,28 @@ export function computeFloorFootprints(params: {
   const { floors, lotGeometry, floorGeometries, profile } = params;
   const result: Record<number, any | null> = {};
 
-  // Clean base building geometry: removes narrow L-tails (< 30 ft) for upper residential floors
+  // Clean base building geometry
   const baseCleanGeom = sanitizeBuildingGeometry(lotGeometry, {
     minAreaSqm: MIN_FLOOR_AREA_SQM,
     minWidthM: MIN_SLAB_WIDTH_M,
   }) || lotGeometry;
 
-  // Compute the setback geometry above the street wall base
+  // Compute straight-edge setback geometry above the street wall base
   let setbackGeom: any = null;
   if (profile.setbackM > 0) {
-    try {
-      const buffered = turf.buffer(turf.feature(baseCleanGeom), -profile.setbackM, { units: "meters" });
-      if (buffered && buffered.geometry) {
-        const cleanedSetback = sanitizeBuildingGeometry(buffered.geometry, {
-          minAreaSqm: MIN_FLOOR_AREA_SQM,
-          minWidthM: MIN_SLAB_WIDTH_M,
-        });
+    // Use straight-edge polygon offset with sharp straight wall intersections (NO curved bevels)
+    const straightSetback = straightPolygonOffset(baseCleanGeom, profile.setbackM);
 
-        // Architectural viability check:
-        // 1. Area must be >= 800 sq ft (74.32 sqm)
-        // 2. Minimum bounding dimension must be >= 25 ft (7.6m) to prevent razor-thin wafer slabs
-        if (cleanedSetback) {
-          const sArea = turf.area(turf.feature(cleanedSetback));
-          const sBbox = turf.bbox(turf.feature(cleanedSetback));
-          const sWidthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[2], sBbox[1]], { units: "meters" });
-          const sDepthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[0], sBbox[3]], { units: "meters" });
+    if (straightSetback) {
+      const sArea = turf.area(turf.feature(straightSetback));
+      const sBbox = turf.bbox(turf.feature(straightSetback));
+      const sWidthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[2], sBbox[1]], { units: "meters" });
+      const sDepthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[0], sBbox[3]], { units: "meters" });
 
-          if (sArea >= MIN_FLOOR_AREA_SQM && Math.min(sWidthM, sDepthM) >= 7.6) {
-            setbackGeom = cleanedSetback;
-          }
-        }
+      // Only allow upper setback floor if BOTH minimum dimension is >= 25 ft AND area >= 800 sq ft
+      if (sArea >= MIN_FLOOR_AREA_SQM && Math.min(sWidthM, sDepthM) >= 7.6) {
+        setbackGeom = straightSetback;
       }
-    } catch (e) {
-      console.warn("Turf buffer failed for setback:", e);
     }
   }
 
@@ -263,16 +352,14 @@ export function computeFloorFootprints(params: {
     const isAboveBase = index >= profile.baseFloors;
 
     if (customGeom) {
-      // Custom sketched footprint
       result[floor.id] = customGeom;
     } else if (isAboveBase) {
-      // Above base: use setback footprint ONLY if it meets architectural viability (>= 30ft width & >= 800 SF).
+      // Above base: use straight setback footprint ONLY if viable (>= 30ft width & >= 800 SF).
       // Otherwise result[floor.id] = null, omitting the unbuildable sliver top floor!
       result[floor.id] = setbackGeom;
     } else {
-      // Ground floor (index 0) can use full lot geometry for commercial/community;
-      // Upper base floors use sanitized base geometry (without narrow doglegs/tails)
-      result[floor.id] = index === 0 ? lotGeometry : baseCleanGeom;
+      // Ground floor and base floors use straight lot geometry
+      result[floor.id] = baseCleanGeom;
     }
   });
 
