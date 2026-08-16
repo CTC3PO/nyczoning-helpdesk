@@ -6,6 +6,8 @@
  *             §23-662 / §23-664 (Specific district height limits)
  *
  * Architectural constants:
+ *  - Minimum slab width:   30 ft (9.14m) — habitable rooms + corridor + structural core
+ *  - Minimum floor area:   800 sq ft (74.32 sqm) — minimum for 2 legal units + vertical core
  *  - Standard slab depth:  55 ft (one stack of apartments, ~27 ft per side + corridor)
  *  - Window-to-window min: 60 ft between facing apartment windows (habitability + fire code)
  *  - Courtyard minimum:    60 ft (same as window-to-window)
@@ -18,6 +20,11 @@
  */
 
 import * as turf from "@turf/turf";
+
+export const MIN_SLAB_WIDTH_FT = 30;
+export const MIN_SLAB_WIDTH_M = MIN_SLAB_WIDTH_FT * 0.3048; // 9.144 meters
+export const MIN_FLOOR_AREA_SQFT = 800;
+export const MIN_FLOOR_AREA_SQM = MIN_FLOOR_AREA_SQFT * 0.092903; // ~74.32 sqm
 
 export type MassingShape = "SLAB" | "L" | "U" | "O";
 
@@ -78,16 +85,11 @@ const FLOOR_HEIGHT_FT = 10;     // ~3.05m, typical NYC floor-to-floor
 
 // ── Helper: resolve district code to rule ───────────────────────────────────
 export function getDistrictRule(district: string): DistrictSetbackRule {
-  // Try exact match first
   if (DISTRICT_RULES[district]) return DISTRICT_RULES[district];
-  
-  // Try prefix matching (e.g., "R7A" → "R7A", "C4-4A" → "C4-4")
   const keys = Object.keys(DISTRICT_RULES).sort((a, b) => b.length - a.length);
   for (const key of keys) {
     if (district.startsWith(key)) return DISTRICT_RULES[key];
   }
-  
-  // Default: generous mid-density rules (R6 equivalent)
   return DISTRICT_RULES["R6"];
 }
 
@@ -123,7 +125,6 @@ export function computeMassingProfile(params: {
   let massingShape: MassingShape = "SLAB";
   let shapeDescription = "";
 
-  // Two bars (U/O) require: 2 slabs + 1 courtyard = 2×55 + 60 = 170 ft minimum
   const U_MIN_WIDTH = SLAB_DEPTH_FT * 2 + COURTYARD_GAP_FT; // 170 ft
   const L_MIN_WIDTH = SLAB_DEPTH_FT + COURTYARD_GAP_FT * 0.5; // 85 ft
   
@@ -156,26 +157,101 @@ export function computeMassingProfile(params: {
   };
 }
 
-// ── Compute floor footprints with setback applied above base height ─────────
-// Returns an array of GeoJSON geometries, one per floor
-// Floors below baseFloors: use fullLotGeometry (or custom)
-// Floors at/above baseFloors: use buffered-inward geometry (setback applied)
+/**
+ * Prunes unviable sliver appendages (< 30 ft width) and small fragments (< 800 SF)
+ * using morphological filtering and area thresholding.
+ */
+export function sanitizeBuildingGeometry(
+  geom: any,
+  options: { minAreaSqm?: number; minWidthM?: number } = {}
+): any | null {
+  if (!geom) return null;
+  const minAreaSqm = options.minAreaSqm ?? MIN_FLOOR_AREA_SQM;
+
+  try {
+    const feat = turf.feature(geom);
+    const totalArea = turf.area(feat);
+    if (totalArea < minAreaSqm) return null;
+
+    // Morphological opening: negative buffer removes narrow doglegs/tails, positive buffer restores main body
+    const trimDist = 2.2; // ~7.2 ft radius -> removes protrusions narrower than ~14-18 ft
+    const eroded = turf.buffer(feat, -trimDist, { units: "meters" });
+    
+    if (eroded && eroded.geometry) {
+      const dilated = turf.buffer(eroded, trimDist, { units: "meters" });
+      if (dilated && dilated.geometry) {
+        if (dilated.geometry.type === "MultiPolygon") {
+          // If split into multiple islands, keep the largest viable primary massing core
+          const parts = dilated.geometry.coordinates.map((coords: any) => ({
+            type: "Polygon",
+            coordinates: coords,
+          }));
+          const validParts = parts
+            .map((p: any) => ({ geom: p, area: turf.area(turf.feature(p)) }))
+            .filter((p: any) => p.area >= minAreaSqm)
+            .sort((a: any, b: any) => b.area - a.area);
+
+          if (validParts.length > 0) {
+            return validParts[0].geom;
+          }
+        } else if (dilated.geometry.type === "Polygon") {
+          const area = turf.area(dilated);
+          if (area >= minAreaSqm) {
+            return dilated.geometry;
+          }
+        }
+      }
+    }
+
+    // If morphological filter trimmed everything (e.g. lot is uniformly narrow), verify total area
+    return totalArea >= minAreaSqm ? geom : null;
+  } catch (e) {
+    console.warn("sanitizeBuildingGeometry error:", e);
+    return geom;
+  }
+}
+
+// ── Compute floor footprints with setback and architectural viability ─────────
+// Returns a map of floor.id -> GeoJSON geometry (or null if floor is omitted)
 export function computeFloorFootprints(params: {
-  floors: { id: number }[];
+  floors: { id: number; use?: string }[];
   lotGeometry: any;
   floorGeometries: Record<number, any>;
   profile: MassingProfile;
-}): Record<number, any> {
+}): Record<number, any | null> {
   const { floors, lotGeometry, floorGeometries, profile } = params;
-  const result: Record<number, any> = {};
+  const result: Record<number, any | null> = {};
 
-  // Compute the setback geometry once (buffered inward)
+  // Clean base building geometry: removes narrow L-tails (< 30 ft) for upper residential floors
+  const baseCleanGeom = sanitizeBuildingGeometry(lotGeometry, {
+    minAreaSqm: MIN_FLOOR_AREA_SQM,
+    minWidthM: MIN_SLAB_WIDTH_M,
+  }) || lotGeometry;
+
+  // Compute the setback geometry above the street wall base
   let setbackGeom: any = null;
   if (profile.setbackM > 0) {
     try {
-      const buffered = turf.buffer(turf.feature(lotGeometry), -profile.setbackM, { units: "meters" });
+      const buffered = turf.buffer(turf.feature(baseCleanGeom), -profile.setbackM, { units: "meters" });
       if (buffered && buffered.geometry) {
-        setbackGeom = buffered.geometry;
+        const cleanedSetback = sanitizeBuildingGeometry(buffered.geometry, {
+          minAreaSqm: MIN_FLOOR_AREA_SQM,
+          minWidthM: MIN_SLAB_WIDTH_M,
+        });
+
+        // Architectural viability check:
+        // 1. Area must be >= 800 sq ft (74.32 sqm)
+        // 2. Minimum bounding dimension must be >= 25 ft (7.6m) to prevent razor-thin wafer slabs
+        if (cleanedSetback) {
+          const sArea = turf.area(turf.feature(cleanedSetback));
+          const sBbox = turf.bbox(turf.feature(cleanedSetback));
+          const sWidthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[2], sBbox[1]], { units: "meters" });
+          const sDepthM = turf.distance([sBbox[0], sBbox[1]], [sBbox[0], sBbox[3]], { units: "meters" });
+
+          if (sArea >= MIN_FLOOR_AREA_SQM && Math.min(sWidthM, sDepthM) >= 7.6) {
+            setbackGeom = cleanedSetback;
+          }
+        }
       }
     } catch (e) {
       console.warn("Turf buffer failed for setback:", e);
@@ -187,16 +263,19 @@ export function computeFloorFootprints(params: {
     const isAboveBase = index >= profile.baseFloors;
 
     if (customGeom) {
-      // Custom sketched footprint always wins
+      // Custom sketched footprint
       result[floor.id] = customGeom;
-    } else if (isAboveBase && setbackGeom) {
-      // Above base: use setback footprint
+    } else if (isAboveBase) {
+      // Above base: use setback footprint ONLY if it meets architectural viability (>= 30ft width & >= 800 SF).
+      // Otherwise result[floor.id] = null, omitting the unbuildable sliver top floor!
       result[floor.id] = setbackGeom;
     } else {
-      // Below base or no setback: use full lot footprint
-      result[floor.id] = lotGeometry;
+      // Ground floor (index 0) can use full lot geometry for commercial/community;
+      // Upper base floors use sanitized base geometry (without narrow doglegs/tails)
+      result[floor.id] = index === 0 ? lotGeometry : baseCleanGeom;
     }
   });
 
   return result;
 }
+

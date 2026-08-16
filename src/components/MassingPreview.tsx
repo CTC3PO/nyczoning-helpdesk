@@ -18,7 +18,9 @@ const SHAPE_COLORS: Record<string, string> = {
 };
 
 export default function MassingPreview({ floors, lotArea, massingProfile }: MassingPreviewProps) {
-  if (!floors || floors.length === 0 || !lotArea) return null;
+  // Filter out any floor with area < 800 sq ft (minimum 2 units + core)
+  const validFloors = (floors || []).filter(f => f.area >= 800);
+  if (validFloors.length === 0 || !lotArea) return null;
 
   const baseScale = 160 / Math.sqrt(lotArea);
   const getWidth = (area: number) => Math.sqrt(area) * baseScale;
@@ -27,9 +29,9 @@ export default function MassingPreview({ floors, lotArea, massingProfile }: Mass
   const baseFloors = massingProfile?.baseFloors ?? 6;
   const setbackFt = massingProfile?.setbackFt ?? 8;
   // Convert setback to a scale factor for the 2D silhouette
-  // Assume average lot width = sqrt(lotArea), convert setback to fraction
-  const avgLotWidthFt = Math.sqrt(lotArea / 10.764); // sqft → sqm → sqrtm → ft
+  const avgLotWidthFt = Math.sqrt(lotArea);
   const setbackFraction = setbackFt / Math.max(avgLotWidthFt, 1);
+  const minWidthPx = Math.max(28, Math.round(30 * (baseScale * 0.8)));
 
   const useColors: Record<string, string> = {
     commercial: "bg-red-500",
@@ -47,12 +49,12 @@ export default function MassingPreview({ floors, lotArea, massingProfile }: Mass
 
       {/* Floor Stack */}
       <div className="relative z-10 flex flex-col-reverse items-center w-full">
-        {floors.map((floor, i) => {
+        {validFloors.map((floor, i) => {
           const isAboveBase = i >= baseFloors;
           // Apply setback: step in by setbackFraction on each side above base
-          const stepbacks = isAboveBase ? Math.min(0.5, setbackFraction * 2 * (i - baseFloors + 1)) : 0;
+          const stepbacks = isAboveBase ? Math.min(0.35, setbackFraction * (i - baseFloors + 1)) : 0;
           const rawWidth = getWidth(floor.area);
-          const width = Math.max(20, rawWidth * (1 - stepbacks));
+          const width = Math.max(minWidthPx, rawWidth * (1 - stepbacks));
 
           return (
             <div

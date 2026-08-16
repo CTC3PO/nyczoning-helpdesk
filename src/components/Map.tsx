@@ -315,18 +315,37 @@ export default function Map() {
         })
       : {};
 
-    const features = floorsList.map((floor, index) => {
-      const baseHeight = index * 3.048; // 10ft per floor in meters
-      const height = (index + 1) * 3.048;
+    let currentBaseHeight = 0;
+    const features: any[] = [];
+
+    floorsList.forEach((floor) => {
+      const footprint = effectiveFootprints[floor.id] !== undefined
+        ? effectiveFootprints[floor.id]
+        : (floorGeometries[floor.id] || lotGeometry);
+
+      // Omit floor if null or under 800 sq ft (~74.32 sqm)
+      if (!footprint) return;
+
+      try {
+        const areaSqm = turf.area(turf.feature(footprint));
+        if (areaSqm < 74.32) return; // Omit sub-800 SF floors
+      } catch {
+        // Continue if area check fails
+      }
+
+      const floorHeightM = 3.048; // 10ft per floor in meters
+      const baseHeight = currentBaseHeight;
+      const height = baseHeight + floorHeightM;
+      currentBaseHeight = height; // Increment only for rendered floors
+
       const colorMap: Record<string, string> = {
         residential: '#facc15',
         commercial: '#ef4444',
         community_facility: '#3b82f6'
       };
       const color = colorMap[floor.use] || colorMap.residential;
-      const footprint = effectiveFootprints[floor.id] || floorGeometries[floor.id] || lotGeometry;
-      
-      return {
+
+      features.push({
         type: "Feature",
         geometry: footprint,
         properties: {
@@ -334,7 +353,7 @@ export default function Map() {
           height: height,
           color: color
         }
-      };
+      });
     });
 
     const source = map.current.getSource("proposed-building-source") as maplibregl.GeoJSONSource;

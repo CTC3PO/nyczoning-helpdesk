@@ -38,7 +38,7 @@ export default function Sidebar() {
 
   const addFloor = () => {
     const lastFloor = floorsList.length > 0 ? floorsList[floorsList.length - 1] : { area: 1000, use: 'residential' as const };
-    setFloorsList([...floorsList, { id: Date.now(), area: lastFloor.area, use: lastFloor.use }]);
+    setFloorsList([...floorsList, { id: Date.now(), area: Math.max(800, lastFloor.area), use: lastFloor.use }]);
   };
 
   const removeFloor = (id: number) => {
@@ -143,7 +143,7 @@ export default function Sidebar() {
         fetchAiSummary(aggregated.zoningDistricts);
         
         if (aggregated.metadata?.lotArea && selectedBBLs.length === 1) {
-          const suggestedArea = Math.round(aggregated.metadata.lotArea * 0.6);
+          const suggestedArea = Math.max(800, Math.round(aggregated.metadata.lotArea * 0.6));
           setFloorsList([
             { id: 1, area: suggestedArea, use: 'residential' },
             { id: 2, area: suggestedArea, use: 'residential' }
@@ -1015,7 +1015,7 @@ export default function Sidebar() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {floorsList.map((f, i) => (
+                          {floorsList.filter(f => f.area >= 800).map((f, i) => (
                             <tr key={f.id} className="hover:bg-slate-50">
                               <td className="p-2 font-bold text-slate-800">Story {i + 1}</td>
                               <td className="p-2 capitalize font-semibold text-slate-700">

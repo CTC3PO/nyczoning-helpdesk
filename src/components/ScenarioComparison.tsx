@@ -29,10 +29,11 @@ interface ScenarioComparisonProps {
 
 function buildScenarioFloors(
   totalSF: number,
-  floorArea: number,
+  rawFloorArea: number,
   use: "residential" | "commercial" | "community_facility",
   groundUse?: "commercial" | "community_facility"
 ): Floor[] {
+  const floorArea = Math.max(800, rawFloorArea);
   const count = Math.max(1, Math.round(totalSF / floorArea));
   return Array.from({ length: count }, (_, i) => ({
     id: Date.now() + i,
