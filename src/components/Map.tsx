@@ -554,32 +554,39 @@ export default function Map() {
     <div className="h-full w-full relative bg-slate-100 overflow-hidden">
       <div ref={mapContainer} className="absolute inset-0" style={{ height: '100%', width: '100%' }} />
       
-      {/* MAP CONTROLS */}
-      <div className="absolute bottom-6 right-6 flex flex-col gap-2 z-10 no-print">
-        <button 
-          onClick={() => setMapMode(mapMode === '2D' ? '3D' : '2D')}
-          className="bg-white/95 backdrop-blur px-4 py-2 rounded-xl shadow-xl text-[10px] font-black text-blue-600 border border-slate-200 hover:bg-white transition-all active:scale-95 uppercase tracking-widest flex items-center gap-2"
-        >
-          <div className={`w-2 h-2 rounded-full ${mapMode === '3D' ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]' : 'bg-slate-300'}`} />
-          {mapMode} Mode
-        </button>
-        {mapMode === '3D' && (
-          <button
-            onClick={() => setShowEnvelope(v => !v)}
-            className={`backdrop-blur px-4 py-2 rounded-xl shadow-xl text-[10px] font-black border transition-all active:scale-95 uppercase tracking-widest flex items-center gap-2 ${
-              showEnvelope
-                ? 'bg-cyan-50/95 text-cyan-700 border-cyan-200 hover:bg-cyan-100'
-                : 'bg-white/95 text-slate-400 border-slate-200 hover:bg-white'
+      {/* MAP CONTROLS HUD */}
+      <div className="absolute bottom-6 right-6 flex flex-col items-end gap-2 z-30 no-print">
+        <div className="bg-white/95 backdrop-blur-md p-1 rounded-2xl shadow-xl shadow-slate-900/10 border border-slate-200/90 flex flex-col gap-1">
+          <button 
+            onClick={() => setMapMode(mapMode === '2D' ? '3D' : '2D')}
+            className={`px-3.5 py-2 rounded-xl text-[10px] font-black tracking-wider transition-all duration-200 flex items-center gap-2 ${
+              mapMode === '3D'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <div className={`w-2 h-2 rounded-full ${showEnvelope ? 'bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.5)]' : 'bg-slate-300'}`} />
-            Envelope
+            <div className={`w-2 h-2 rounded-full ${mapMode === '3D' ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]' : 'bg-slate-300'}`} />
+            <span>{mapMode === '3D' ? '3D VIEW' : '2D MAP'}</span>
           </button>
-        )}
+
+          {mapMode === '3D' && (
+            <button
+              onClick={() => setShowEnvelope(v => !v)}
+              className={`px-3.5 py-2 rounded-xl text-[10px] font-black tracking-wider transition-all duration-200 flex items-center gap-2 ${
+                showEnvelope
+                  ? 'bg-cyan-50 text-cyan-700 border border-cyan-200'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+              }`}
+            >
+              <div className={`w-2 h-2 rounded-full ${showEnvelope ? 'bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.6)]' : 'bg-slate-300'}`} />
+              <span>ENVELOPE</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="absolute top-4 right-4 bg-white/95 backdrop-blur px-3 py-1.5 rounded-full shadow-lg text-[10px] font-bold text-slate-600 z-10 border border-slate-200 pointer-events-none no-print">
-        Click map to consult a lot
+      <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-md text-[10px] font-bold text-slate-600 z-10 border border-slate-200 pointer-events-none no-print">
+        📍 Click any lot to inspect
       </div>
     </div>
   );

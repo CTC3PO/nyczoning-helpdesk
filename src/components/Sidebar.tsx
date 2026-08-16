@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useZoning } from "@/context/ZoningContext";
-import { Info, Map as MapIcon, BookOpen, ChevronRight, Loader2, Plus, Search, Copy, X, Trash2, Bot, User, Construction } from "lucide-react";
+import { Info, Map as MapIcon, BookOpen, ChevronRight, Loader2, Plus, Search, Copy, X, Trash2, Bot, User, Construction, GripVertical, Sparkles, ExternalLink, Check, Layers } from "lucide-react";
 import ReactMarkdown from 'react-markdown';
 import MassingPreview from "./MassingPreview";
 import ScratchPad from "./ScratchPad";
@@ -30,6 +30,7 @@ export default function Sidebar() {
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const [searchInput, setSearchInput] = useState("");
   const [question, setQuestion] = useState("");
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [persona, setPersona] = useState<"developer" | "citizen" | "architect">("developer");
   const [applyFresh, setApplyFresh] = useState(false);
   const [applyTransit, setApplyTransit] = useState(false);
@@ -159,57 +160,125 @@ export default function Sidebar() {
     fetchData();
   }, [selectedBBLs, setLotData]);
 
-  // Generate context-aware questions based on the zoning district
-  const getSmartQuestions = (districts: string[]): string[] => {
+  // Generate persona-tailored, context-aware questions based on persona and zoning district
+  const getPersonaSmartQuestions = (
+    p: "developer" | "citizen" | "architect",
+    districts: string[],
+    lot: any
+  ): string[] => {
     const d = (districts[0] || '').toUpperCase();
     const isManufacturing = d.startsWith('M');
     const isCommercial = d.startsWith('C');
     const isHighDensity = /R[89]|R10|C6|C5/.test(d);
     const isMidDensity = /R[67]|C[34]/.test(d);
 
+    if (p === 'developer') {
+      if (isManufacturing) return [
+        'What commercial or industrial uses maximize revenue here?',
+        'Can this lot be rezoned for residential or mixed-use?',
+        'What are the parking minimums and loading berth requirements?',
+        'What is the maximum buildable square footage as-of-right?',
+      ];
+      if (isCommercial) return [
+        'What commercial vs residential FAR split maximizes total ROI?',
+        'Can I convert upper floors to residential condos or rentals?',
+        'How does FRESH food store bonus increase our commercial FAR?',
+        'What are the ground-floor retail frontage requirements?',
+      ];
+      if (isHighDensity) return [
+        'What is our total buildable SF with Mandatory Inclusionary Housing (MIH)?',
+        'What is the maximum achievable FAR with all density bonuses?',
+        'Can air rights (TDR) be transferred from adjacent lots?',
+        'What are the parking minimums or transit zone exemptions?',
+      ];
+      if (isMidDensity) return [
+        'What is the maximum buildable residential FAR and unit capacity?',
+        'Does Quality Housing or MIH bonus apply to this site?',
+        'How does FRESH or Community Facility FAR increase total yield?',
+        'What is the estimated total buildable square footage?',
+      ];
+      return [
+        'What is the maximum buildable square footage on this lot?',
+        'Can I build a multi-family or accessory dwelling unit (ADU)?',
+        'What are the subdivision or lot assembly opportunities?',
+        'What bonuses can increase the residential FAR here?',
+      ];
+    }
+
+    if (p === 'citizen') {
+      if (isManufacturing) return [
+        'What types of businesses or factories are allowed next door?',
+        'Are residential apartments or schools permitted here?',
+        'Are there noise, odor, or heavy truck traffic restrictions?',
+        'How can neighbors comment on rezoning or variance applications?',
+      ];
+      if (isCommercial) return [
+        'What kinds of shops, restaurants, or bars can open on the ground floor?',
+        'Will a new building provide affordable housing units?',
+        'Are there limits on store signage, lighting, or operating hours?',
+        'How will new development impact street parking and traffic?',
+      ];
+      if (isHighDensity) return [
+        'How tall can a new building next to me be in stories and feet?',
+        'How many affordable housing units are required under MIH?',
+        'Will setbacks and sky exposure rules protect sunlight on the street?',
+        'How do I check recent building permits and violations on this site?',
+      ];
+      if (isMidDensity) return [
+        'How many stories tall can a new building be on this block?',
+        'Does this development require affordable apartments or grocery stores?',
+        'What yard and setback rules prevent overcrowding near my home?',
+        'How can I find out what construction is currently approved here?',
+      ];
+      return [
+        'How tall can a new home or building be on this lot?',
+        'Is my neighbor allowed to add an extra floor or back extension?',
+        'What are the required yard setbacks between properties?',
+        'How do I check active DOB permits or stop-work orders?',
+      ];
+    }
+
+    // Architect persona
     if (isManufacturing) return [
-      'What uses are allowed in this M district?',
-      'Can this lot be rezoned for residential?',
-      'What is the minimum lot size for manufacturing here?',
-      'Are there any community facility allowances?',
+      'What are the maximum base height, street wall, and setback requirements?',
+      'What Use Groups (16, 17, 18) are permitted as-of-right vs special permit?',
+      'What are the loading berth and curb cut regulations under ZR Article IV?',
+      'What are the performance standards for noise and emissions?',
     ];
     if (isCommercial) return [
-      'What residential uses are permitted on the ground floor?',
-      'What is the commercial FAR limit here?',
-      'Can I convert this to mixed-use?',
-      'What signage and retail rules apply?',
+      'What are the commercial street wall and setback rules under ZR Article III?',
+      'What are the residential vs commercial lot coverage and rear yard rules?',
+      'What is the applicable Sky Exposure Plane ratio for this street width?',
+      'What Use Groups (5–14) and mixed-building bulk rules apply?',
     ];
     if (isHighDensity) return [
-      'What is the exact height limit and setback rule?',
-      'How many units can I build at max FAR?',
-      'Does MIH apply here and what bonus FAR does it unlock?',
-      'What is the Sky Exposure Plane for this district?',
+      'What is the Sky Exposure Plane slope & tower-on-a-base bulk rules (ZR §23-65)?',
+      'What are the minimum base height and maximum building envelope constraints?',
+      'What are the Quality Housing Program floor plate and interior amenities rules?',
+      'What are the required rear yard equivalent and open space ratio requirements?',
     ];
     if (isMidDensity) return [
-      'What is the maximum FAR and how many floors does that translate to?',
-      'Can I build a mixed-use building here?',
-      'Does FRESH food store bonus apply?',
-      'What is the required street wall height?',
+      'What is the maximum base height, setback distance, and total envelope height?',
+      'Does Quality Housing apply (ZR §23-662) and what is the max lot coverage?',
+      'What are the street wall continuity and ground-floor glazing standards?',
+      'What are the rear yard (30ft) and side yard requirements for this district?',
     ];
-    // Low-density residential default
     return [
-      'What is the max FAR and what does it allow?',
-      'What are the height and setback rules?',
-      'Can I add an ADU or accessory dwelling here?',
-      'Are there any affordable housing bonuses available?',
+      'What are the maximum perimeter wall height and setback requirements?',
+      'What are the front, rear (30ft), and side yard setback regulations?',
+      'What are the lot coverage and open space ratio requirements (ZR §23-14)?',
+      'What is the maximum building envelope under R-district bulk rules?',
     ];
   };
 
   const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>(
-    getSmartQuestions([])
+    getPersonaSmartQuestions('developer', [], null)
   );
 
-  // Regenerate smart questions when lot changes
+  // Regenerate smart questions whenever persona, zoning districts, or lot data changes
   useEffect(() => {
-    if (lotData?.zoningDistricts?.length) {
-      setSuggestedQuestions(getSmartQuestions(lotData.zoningDistricts));
-    }
-  }, [lotData?.zoningDistricts?.[0]]);
+    setSuggestedQuestions(getPersonaSmartQuestions(persona, lotData?.zoningDistricts || [], lotData));
+  }, [persona, lotData?.zoningDistricts?.[0], lotData?.metadata?.lotArea]);
 
   // Auto-scroll to bottom of chat on new messages or tab switch
   useEffect(() => {
@@ -450,22 +519,29 @@ export default function Sidebar() {
               <div className="flex items-center justify-between gap-2">
                 {/* Persona Switcher */}
                 <div className="flex items-center gap-2">
-                  <div className="flex gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
-                    {(['developer', 'citizen', 'architect'] as const).map(p => (
+                  <div className="flex gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/80">
+                    {[
+                      { id: 'developer', label: 'Developer', icon: '💼' },
+                      { id: 'citizen', label: 'Citizen', icon: '🏡' },
+                      { id: 'architect', label: 'Architect', icon: '📐' }
+                    ].map(p => (
                       <button
-                        key={p}
-                        onClick={() => setPersona(p)}
-                        className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-tighter transition-all ${
-                          persona === p ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'
+                        key={p.id}
+                        onClick={() => setPersona(p.id as any)}
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter transition-all ${
+                          persona === p.id 
+                            ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20 scale-[1.02]' 
+                            : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
-                        {p}
+                        <span className="text-[10px]">{p.icon}</span>
+                        <span>{p.label}</span>
                       </button>
                     ))}
                   </div>
 
                   {ragAvailable !== null && (
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
                       ragAvailable 
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-slate-50 text-slate-500 border-slate-200'
@@ -486,6 +562,22 @@ export default function Sidebar() {
                     Clear
                   </button>
                 )}
+              </div>
+
+              {/* Persona Lens Banner */}
+              <div className="mt-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between text-[9px] text-slate-500 transition-all">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-slate-800">
+                    {persona === 'developer' ? '💼 Developer Lens:' : persona === 'citizen' ? '🏡 Citizen Lens:' : '📐 Architect Lens:'}
+                  </span>
+                  <span className="text-slate-600">
+                    {persona === 'developer' 
+                      ? 'Yield, FAR bonuses, parking minimums & ROI feasibility' 
+                      : persona === 'citizen' 
+                      ? 'Neighborhood impact, building heights, shadows & affordable units' 
+                      : 'Technical ZR citations, bulk envelope, setbacks & sky exposure plane'}
+                  </span>
+                </div>
               </div>
 
               {/* ── LOT SUMMARY STRIP ── only when lot is loaded */}
@@ -645,29 +737,58 @@ export default function Sidebar() {
                         ? <ReactMarkdown>{msg.text}</ReactMarkdown>
                         : <span>{msg.text}</span>}
                     </div>
-                    {/* Copy button — AI only */}
+                    {/* AI Message Action bar */}
                     {msg.role === 'ai' && (
-                      <button
-                        onClick={() => copyToClipboard(msg.text)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity self-start flex items-center gap-1 text-[9px] text-slate-400 hover:text-blue-500 px-1"
-                      >
-                        <Copy size={10} /> Copy
-                      </button>
+                      <div className="flex items-center gap-1.5 mt-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => {
+                            copyToClipboard(msg.text);
+                            setCopiedIdx(idx);
+                            setTimeout(() => setCopiedIdx(null), 2000);
+                          }}
+                          className="flex items-center gap-1 text-[9px] font-bold text-slate-400 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 border border-slate-200/60 px-2 py-0.5 rounded-md transition-colors"
+                        >
+                          {copiedIdx === idx ? <Check size={10} className="text-emerald-600" /> : <Copy size={10} />}
+                          <span>{copiedIdx === idx ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          onClick={() => setActiveTab('builder')}
+                          className="flex items-center gap-1 text-[9px] font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/60 px-2 py-0.5 rounded-md transition-colors"
+                        >
+                          <Layers size={10} />
+                          <span>Test in 3D Builder</span>
+                        </button>
+                        <a
+                          href={getZoningLink(lotData?.zoningDistricts || [])}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-[9px] font-bold text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/60 px-2 py-0.5 rounded-md transition-colors"
+                        >
+                          <ExternalLink size={9} />
+                          <span>ZR Rules</span>
+                        </a>
+                      </div>
                     )}
                   </div>
                 </div>
               ))}
 
-              {/* Inline typing indicator */}
+              {/* Sleek Skeleton typing indicator */}
               {chatLoading && (
-                <div className="flex gap-2.5 flex-row">
-                  <div className="flex-none w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center mt-0.5 shadow-sm">
+                <div className="flex gap-2.5 flex-row animate-in fade-in duration-300">
+                  <div className="flex-none w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center mt-0.5 shadow-sm shadow-blue-500/20 animate-pulse">
                     <Bot size={11} className="text-white" />
                   </div>
-                  <div className="px-3.5 py-3 bg-white border border-slate-100 rounded-2xl rounded-tl-sm shadow-sm flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce"></div>
+                  <div className="p-3.5 bg-white border border-slate-100 rounded-2xl rounded-tl-sm shadow-sm space-y-2.5 max-w-[85%] w-72">
+                    <div className="flex items-center gap-1.5 text-[9px] font-bold text-blue-600 animate-pulse">
+                      <Sparkles size={11} />
+                      <span>ZR-Scout is synthesizing zoning rules...</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="h-2.5 w-full rounded-full animate-shimmer" />
+                      <div className="h-2.5 w-4/5 rounded-full animate-shimmer" />
+                      <div className="h-2.5 w-3/5 rounded-full animate-shimmer" />
+                    </div>
                   </div>
                 </div>
               )}
@@ -675,14 +796,46 @@ export default function Sidebar() {
               <div ref={chatBottomRef} />
             </div>
 
-            {/* INPUT BAR */}
-            <div className="p-3 border-t border-slate-100 bg-white no-print">
+            {/* INPUT BAR WITH QUICK TOPIC SHORTCUTS */}
+            <div className="p-3 border-t border-slate-100 bg-white no-print space-y-2">
+              {/* Quick Topic Chips */}
+              <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-hide text-[9px] font-bold text-slate-600">
+                <button
+                  onClick={() => fetchAiSummary(lotData?.zoningDistricts || [], "What are the exact height limits, setbacks, and bulk envelope constraints for this site?")}
+                  className="flex items-center gap-1 bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200/60 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <span>📐</span>
+                  <span>Heights & Bulk</span>
+                </button>
+                <button
+                  onClick={() => fetchAiSummary(lotData?.zoningDistricts || [], "What density bonuses (MIH, FRESH, transit) can be unlocked here?")}
+                  className="flex items-center gap-1 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200/60 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <span>💰</span>
+                  <span>Bonus FAR</span>
+                </button>
+                <button
+                  onClick={() => fetchAiSummary(lotData?.zoningDistricts || [], "What specific use groups and commercial/residential activities are permitted as-of-right?")}
+                  className="flex items-center gap-1 bg-slate-50 hover:bg-violet-50 hover:text-violet-700 border border-slate-200/60 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <span>📜</span>
+                  <span>Allowed Uses</span>
+                </button>
+                <button
+                  onClick={() => fetchAiSummary(lotData?.zoningDistricts || [], "What are the recent DOB building permits and construction activity nearby?")}
+                  className="flex items-center gap-1 bg-slate-50 hover:bg-amber-50 hover:text-amber-700 border border-slate-200/60 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <span>🏗️</span>
+                  <span>DOB Permits</span>
+                </button>
+              </div>
+
               <div className="relative flex items-center gap-2">
                 <input
                   type="text"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
-                  placeholder={selectedBBLs.length === 0 ? "Select a lot first, then ask..." : "Ask anything about this lot..."}
+                  placeholder={selectedBBLs.length === 0 ? "Select a lot first, then ask..." : `Ask as ${persona === 'developer' ? 'Developer' : persona === 'citizen' ? 'Citizen' : 'Architect'}...`}
                   className="flex-1 text-xs border border-slate-200 rounded-xl pl-3 pr-10 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm bg-slate-50 disabled:opacity-50"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && question.trim() && !chatLoading) {
@@ -693,7 +846,7 @@ export default function Sidebar() {
                 <button
                   onClick={() => fetchAiSummary(lotData?.zoningDistricts || [], question)}
                   disabled={chatLoading || !question.trim()}
-                  className="bg-blue-600 text-white p-2 rounded-xl hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 transition-colors shadow-sm"
+                  className="bg-blue-600 text-white p-2.5 rounded-xl hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 transition-colors shadow-sm active:scale-95"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -822,6 +975,83 @@ export default function Sidebar() {
                     </p>
                   </div>
                 </div>
+
+                {/* PRINT-ONLY MASSING SIMULATION & PROGRAM SCHEDULE */}
+                {floorsList.length > 0 && (
+                  <div className="print-only print-avoid-break space-y-4 my-6 p-4 bg-white border border-slate-200 rounded-xl">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">
+                          Building Simulation & Massing Profile
+                        </h3>
+                        <p className="text-[10px] text-slate-500 font-medium">
+                          Configured building bulk, floor plate distribution, and FAR compliance.
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] font-mono bg-blue-50 text-blue-700 font-bold px-2 py-1 rounded border border-blue-200">
+                          Simulated FAR: {calculatedFAR} / Max: {maxAllowedFAR.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Massing Graphic */}
+                    <div className="py-2">
+                      <MassingPreview floors={floorsList} lotArea={lotData?.metadata?.lotArea || 2500} massingProfile={massingProfile} />
+                    </div>
+
+                    {/* Floor Schedule Table */}
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-black text-slate-700 uppercase tracking-wider">
+                        Floor Program Schedule ({floorsList.length} Stories · {totalBuildArea.toLocaleString()} Total SF)
+                      </h4>
+                      <table className="w-full text-left text-[9px] border border-slate-200 rounded-lg overflow-hidden">
+                        <thead className="bg-slate-100 text-slate-700 font-bold">
+                          <tr>
+                            <th className="p-2 border-b border-slate-200">Story</th>
+                            <th className="p-2 border-b border-slate-200">Use Program</th>
+                            <th className="p-2 border-b border-slate-200 text-right">Floor Area (SF)</th>
+                            <th className="p-2 border-b border-slate-200 text-right">Zoning Tier</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {floorsList.map((f, i) => (
+                            <tr key={f.id} className="hover:bg-slate-50">
+                              <td className="p-2 font-bold text-slate-800">Story {i + 1}</td>
+                              <td className="p-2 capitalize font-semibold text-slate-700">
+                                {f.use === 'residential' ? 'Residential (R)' : f.use === 'commercial' ? 'Commercial (C)' : 'Community Facility (CF)'}
+                              </td>
+                              <td className="p-2 text-right font-mono font-bold text-slate-800">{f.area.toLocaleString()} SF</td>
+                              <td className="p-2 text-right">
+                                {massingProfile && i >= massingProfile.baseFloors ? (
+                                  <span className="text-orange-600 font-bold">Setback Tier ({massingProfile.setbackFt}ft)</span>
+                                ) : (
+                                  <span className="text-slate-500">Base Envelope</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Massing Program Breakdown */}
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+                      <div className="p-2 bg-slate-50 rounded-lg">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase">Residential</p>
+                        <p className="text-xs font-black text-slate-800">{totalResidArea.toLocaleString()} SF</p>
+                      </div>
+                      <div className="p-2 bg-slate-50 rounded-lg">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase">Commercial</p>
+                        <p className="text-xs font-black text-slate-800">{totalCommArea.toLocaleString()} SF</p>
+                      </div>
+                      <div className="p-2 bg-slate-50 rounded-lg">
+                        <p className="text-[8px] font-bold text-slate-400 uppercase">Comm. Facility</p>
+                        <p className="text-xs font-black text-slate-800">{totalCFArea.toLocaleString()} SF</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* TAB: EXPLORER */}
                 {activeTab === 'explorer' && (
@@ -1035,58 +1265,79 @@ export default function Sidebar() {
                         </button>
                       </div>
                                          <div className="space-y-2 max-h-72 overflow-y-auto pr-1 relative z-10 custom-scrollbar scroll-smooth">
-                        {floorsList.map((floor, index) => (
-                          <div key={floor.id} className="flex flex-col gap-1">
-                            <div className="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-100 group transition-all hover:border-blue-200 hover:shadow-sm">
-                              <div className="flex flex-col items-center justify-center w-7 h-7 bg-slate-50 rounded-lg border border-slate-100 group-hover:bg-blue-50 transition-colors">
+                    {floorsList.length === 0 ? (
+                      <div className="text-center py-6 px-4 bg-white/80 border-2 border-dashed border-slate-200 rounded-2xl space-y-2.5">
+                        <div className="w-8 h-8 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
+                          <Plus size={16} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-700">No Floors Added</p>
+                          <p className="text-[10px] text-slate-400">Add floors to test building bulk & FAR compliance.</p>
+                        </div>
+                        <button
+                          onClick={addFloor}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg shadow-sm shadow-blue-500/20 active:scale-95 transition-all"
+                        >
+                          + Add Ground Floor
+                        </button>
+                      </div>
+                    ) : (
+                      floorsList.map((floor, index) => (
+                        <div key={floor.id} className="flex flex-col gap-1">
+                          <div className="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-100 group transition-all hover:border-blue-200 hover:shadow-sm">
+                            <div className="flex items-center gap-1">
+                              <GripVertical size={12} className="text-slate-300 group-hover:text-slate-400" />
+                              <div className="flex flex-col items-center justify-center w-6 h-6 bg-slate-50 rounded-lg border border-slate-100 group-hover:bg-blue-50 transition-colors">
                                 <span className="text-[9px] font-black text-slate-400 group-hover:text-blue-500">{index + 1}</span>
                               </div>
-                              
-                              <div className="flex-1 flex items-center gap-2">
-                                <input 
-                                  type="number"
-                                  value={floor.area}
-                                  onChange={(e) => updateFloorArea(floor.id, parseInt(e.target.value) || 0)}
-                                  className="w-16 bg-transparent text-xs font-bold text-slate-700 border-none focus:ring-0 p-0"
-                                />
-                                <span className="text-[10px] text-slate-400 font-medium">sqft</span>
-                              </div>
+                            </div>
+                            
+                            <div className="flex-1 flex items-center gap-1.5">
+                              <input 
+                                type="number"
+                                value={floor.area}
+                                onChange={(e) => updateFloorArea(floor.id, parseInt(e.target.value) || 0)}
+                                className="w-16 bg-transparent text-xs font-bold text-slate-700 border-none focus:ring-0 p-0 tabular-nums"
+                              />
+                              <span className="text-[10px] text-slate-400 font-medium">sqft</span>
+                            </div>
 
-                              <div className="flex gap-1.5 items-center">
-                                <button 
-                                  onClick={() => setActiveScratchFloor(activeScratchFloor === floor.id ? null : floor.id)}
-                                  className={`text-[9px] font-bold px-2 py-1 rounded transition-colors ${activeScratchFloor === floor.id ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
-                                >
-                                  SKETCH
-                                </button>
-                                <select 
-                                  value={floor.use}
-                                  onChange={(e) => updateFloorUse(floor.id, e.target.value as any)}
-                                  className="text-[9px] bg-slate-50 border-slate-200 text-slate-600 rounded-lg py-1 px-2 font-bold cursor-pointer hover:bg-slate-100 transition-colors"
-                                >
-                                  <option value="residential">Residential</option>
-                                  <option value="commercial">Commercial</option>
-                                  <option value="community_facility">Community</option>
-                                </select>
-                                <button 
-                                  onClick={() => duplicateFloor(floor.id)}
-                                  className="p-1.5 text-slate-300 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Duplicate Floor"
-                                >
-                                  <Copy size={12} />
-                                </button>
-                                <button 
-                                  onClick={() => removeFloor(floor.id)}
-                                  className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Remove Floor"
-                                >
-                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                                </button>
-                              </div>
+                            <div className="flex gap-1.5 items-center">
+                              <button 
+                                onClick={() => setActiveScratchFloor(activeScratchFloor === floor.id ? null : floor.id)}
+                                className={`text-[9px] font-bold px-2 py-1 rounded transition-colors ${activeScratchFloor === floor.id ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
+                              >
+                                SKETCH
+                              </button>
+                              <select 
+                                value={floor.use}
+                                onChange={(e) => updateFloorUse(floor.id, e.target.value as any)}
+                                className="text-[9px] bg-slate-50 border-slate-200 text-slate-600 rounded-lg py-1 px-2 font-bold cursor-pointer hover:bg-slate-100 transition-colors"
+                              >
+                                <option value="residential">Residential</option>
+                                <option value="commercial">Commercial</option>
+                                <option value="community_facility">Community</option>
+                              </select>
+                              <button 
+                                onClick={() => duplicateFloor(floor.id)}
+                                className="p-1.5 text-slate-300 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
+                                title="Duplicate Floor"
+                              >
+                                <Copy size={12} />
+                              </button>
+                              <button 
+                                onClick={() => removeFloor(floor.id)}
+                                className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Remove Floor"
+                              >
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                              </button>
                             </div>
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
 
                       <div className="pt-4 border-t border-slate-100/80 space-y-3 relative z-10 no-print">
                         <ScenarioComparison

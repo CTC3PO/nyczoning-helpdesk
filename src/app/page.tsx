@@ -51,19 +51,10 @@ export default function Home() {
 
   return (
     <main className="flex flex-col md:flex-row h-screen w-full overflow-hidden relative bg-slate-50">
-      <Header />
+      <Header onOpenWizard={() => setShowWizard(true)} />
 
       {/* Discovery Wizard Overlay */}
       {showWizard && <DiscoveryWizard onClose={() => setShowWizard(false)} />}
-
-      {/* Help Button — always accessible to re-open wizard */}
-      <button
-        onClick={() => setShowWizard(true)}
-        title="Open Getting Started Guide"
-        className="fixed bottom-6 right-6 z-50 bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-full shadow-lg shadow-blue-500/30 transition-all hover:scale-110 active:scale-95 no-print"
-      >
-        <HelpCircle size={20} />
-      </button>
 
       {/* DESKTOP SIDEBAR / MOBILE BOTTOM PANEL */}
       <div 
