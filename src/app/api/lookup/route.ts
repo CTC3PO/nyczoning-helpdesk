@@ -10,7 +10,6 @@ export async function GET(request: Request) {
 
   try {
     // 1. Fetch zoning districts from NYC Planning Carto API
-    // Table 'mappluto' contains the most up-to-date lot-level zoning info
     const query = `
       SELECT 
         bbl, address, numfloors, bldgarea, lotarea, lotfront, lotdepth, yearbuilt,
@@ -19,7 +18,8 @@ export async function GET(request: Request) {
         spdist1, spdist2,
         residfar, commfar, facilfar, 
         bldgclass, landuse,
-        borocode, block, lot
+        borocode, block, lot,
+        ST_X(ST_Centroid(the_geom)) as lng, ST_Y(ST_Centroid(the_geom)) as lat
       FROM mappluto 
       WHERE bbl::text = '${bbl}' 
       LIMIT 1
@@ -64,7 +64,9 @@ export async function GET(request: Request) {
         maxResidFAR: lot.residfar,
         maxCommFAR: lot.commfar,
         maxFacilFAR: lot.facilfar,
-        builtFAR: lot.lotarea > 0 ? (lot.bldgarea / lot.lotarea).toFixed(2) : 0
+        builtFAR: lot.lotarea > 0 ? (lot.bldgarea / lot.lotarea).toFixed(2) : 0,
+        lat: lot.lat,
+        lng: lot.lng
       }
     });
   } catch (error: any) {

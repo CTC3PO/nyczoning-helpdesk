@@ -2,26 +2,57 @@ import { NextResponse } from "next/server";
 import path from "path";
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { HNSWLib } from "@langchain/community/vectorstores/hnswlib";
+import { SupabaseVectorStore } from "@langchain/community/vectorstores/supabase";
+import { createClient } from "@supabase/supabase-js";
 import { TaskType } from "@google/generative-ai";
 
-let vectorStore: HNSWLib | null = null;
+let hnswStore: HNSWLib | null = null;
+let supabaseStore: SupabaseVectorStore | null = null;
 
-async function getVectorStore(apiKey: string) {
-  if (vectorStore) return vectorStore;
-  const vectorStorePath = path.join(process.cwd(), "data/vector_store");
-  const embeddings = new GoogleGenerativeAIEmbeddings({
-    apiKey,
-    modelName: "gemini-embedding-001",
-    taskType: TaskType.RETRIEVAL_QUERY,
-  });
+async function getSimilarityResults(query: string, apiKey: string): Promise<string[]> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)?.trim();
+
+  // 1. Try Supabase pgvector if credentials exist
+  if (supabaseUrl && supabaseKey) {
+    try {
+      if (!supabaseStore) {
+        const client = createClient(supabaseUrl, supabaseKey);
+        const embeddings = new GoogleGenerativeAIEmbeddings({
+          apiKey,
+          modelName: "text-embedding-004",
+        });
+        supabaseStore = new SupabaseVectorStore(embeddings, {
+          client,
+          tableName: "zoning_documents",
+          queryName: "match_zoning_documents",
+        });
+      }
+      const results = await supabaseStore.similaritySearch(query, 10);
+      if (results && results.length > 0) {
+        console.log("⚡ Retrived vector context from Supabase pgvector.");
+        return results.map(r => r.pageContent);
+      }
+    } catch (err) {
+      console.warn("⚠️ Supabase pgvector search fallback:", err);
+    }
+  }
+
+  // 2. Fallback to local HNSWLib store if available
   try {
-    console.log("📂 Loading vector store from:", vectorStorePath);
-    vectorStore = await HNSWLib.load(vectorStorePath, embeddings);
-    console.log("✅ Vector store loaded successfully.");
-    return vectorStore;
+    if (!hnswStore) {
+      const vectorStorePath = path.join(process.cwd(), "data/vector_store");
+      const embeddings = new GoogleGenerativeAIEmbeddings({
+        apiKey,
+        modelName: "gemini-embedding-001",
+        taskType: TaskType.RETRIEVAL_QUERY,
+      });
+      hnswStore = await HNSWLib.load(vectorStorePath, embeddings);
+    }
+    const results = await hnswStore.similaritySearch(query, 10);
+    return results.map(r => r.pageContent);
   } catch (error) {
-    console.error("❌ Failed to load vector store:", error);
-    return null;
+    return [];
   }
 }
 
@@ -57,15 +88,10 @@ export async function POST(request: Request) {
     const googleKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
     if (!googleKey) return NextResponse.json({ error: "No Google AI API key found." }, { status: 500 });
 
-    const store = await getVectorStore(googleKey);
-    let ragContext = "";
-    if (store) {
-      const query = `${districts.join(", ")} ${message || "zoning regulations"}`;
-      const results = await store.similaritySearch(query, 10);
-      ragContext = results.map((r) => r.pageContent).join("\n\n---\n\n");
-    } else {
-      return NextResponse.json({ error: "Vector store not initialized." }, { status: 500 });
-    }
+    const query = `${districts.join(", ")} ${message || "zoning regulations"}`;
+    const searchResults = await getSimilarityResults(query, googleKey);
+    const ragAvailable = searchResults.length > 0;
+    const ragContext = searchResults.join("\n\n---\n\n");
 
     // ── Build the lot snapshot from lotContext ──────────────────────────────
     let lotSnapshot = "";
@@ -100,11 +126,9 @@ export async function POST(request: Request) {
 You speak like a sharp, helpful colleague — not a legal document.
 
 PERSONA: ${personaContext || "Balanced professional advice."}
-
 ${lotSnapshot ? `THIS LOT:\n${lotSnapshot}\n` : ""}
 ${historyBlock ? `CONVERSATION SO FAR:\n${historyBlock}\n` : ""}
-RELEVANT ZONING RESOLUTION EXCERPTS:
-${ragContext}
+${ragContext ? `RELEVANT ZONING RESOLUTION EXCERPTS:\n${ragContext}\n` : "NOTE: Using expert general knowledge of NYC Zoning Resolution (ZR) and lot data."}
 
 USER'S LATEST QUESTION: ${message || "Give a quick summary of this lot's zoning."}
 
@@ -122,14 +146,14 @@ STRICT RESPONSE FORMAT:
 
     try {
       const text = await callGeminiRaw(prompt, "gemini-2.5-flash", googleKey);
-      return NextResponse.json({ response: text });
+      return NextResponse.json({ response: text, ragAvailable });
     } catch {
       try {
         const text = await callGeminiRaw(prompt, "gemini-2.0-flash", googleKey);
-        return NextResponse.json({ response: text });
+        return NextResponse.json({ response: text, ragAvailable });
       } catch {
         const text = await callGeminiRaw(prompt, "gemini-1.5-flash", googleKey);
-        return NextResponse.json({ response: text });
+        return NextResponse.json({ response: text, ragAvailable });
       }
     }
   } catch (error: any) {

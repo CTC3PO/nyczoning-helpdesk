@@ -7,12 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "ingest": "tsx scripts/ingest-pdf.ts"
+    "ingest": "tsx scripts/ingest-pdf.ts",
+    "ingest:supabase": "npx tsx scripts/ingest_supabase_vector.ts"
   },
   "dependencies": {
     "@langchain/community": "^1.1.28",
     "@langchain/google-genai": "^2.1.30",
     "@langchain/openai": "^1.4.5",
+    "@supabase/supabase-js": "^2.109.0",
     "@tailwindcss/typography": "^0.5.19",
     "@turf/turf": "^7.3.5",
     "clsx": "^2.1.1",
@@ -26,13 +28,15 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
-    "tailwind-merge": "^3.5.0"
+    "tailwind-merge": "^3.5.0",
+    "ws": "^8.21.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.1",
     "dotenv": "^16.4.7",
     "eslint": "^9",
     "eslint-config-next": "16.2.5",

@@ -13,7 +13,9 @@ interface Scenario {
   farUsed: number;
   maxFar: number;
   totalSF: number;
-  floors_count: number;
+  applyMIH: boolean;
+  applyFresh: boolean;
+  estValue: string;
 }
 
 interface ScenarioComparisonProps {
@@ -22,7 +24,7 @@ interface ScenarioComparisonProps {
   maxCommFAR: number;
   currentFloors: Floor[];
   zoningDistrict: string;
-  onApplyScenario?: (floors: Floor[]) => void;
+  onApplyScenario?: (floors: Floor[], mih: boolean, fresh: boolean) => void;
 }
 
 function buildScenarioFloors(
@@ -53,24 +55,13 @@ export default function ScenarioComparison({
 
   const floorPlate = Math.round(lotArea * 0.65);
   const mihBonus = maxResidFAR >= 10 ? 2.0 : maxResidFAR >= 6 ? 1.18 : maxResidFAR * 0.2;
-  const maxWithMIH = maxResidFAR + mihBonus;
+  const freshBonus = Math.min(2.0, maxResidFAR * 0.2);
 
   // Current simulation (passed in)
   const currentSF = currentFloors.reduce((s, f) => s + f.area, 0);
   const currentFAR = lotArea > 0 ? currentSF / lotArea : 0;
 
   const scenarios: Scenario[] = [
-    // Current
-    {
-      label: "Current Simulation",
-      tag: "Now",
-      tagColor: "bg-slate-100 text-slate-600 border-slate-200",
-      floors: currentFloors,
-      farUsed: parseFloat(currentFAR.toFixed(2)),
-      maxFar: maxResidFAR,
-      totalSF: currentSF,
-      floors_count: currentFloors.length,
-    },
     // As-of-right max residential
     {
       label: "Max As-of-Right",
@@ -80,34 +71,49 @@ export default function ScenarioComparison({
       farUsed: maxResidFAR,
       maxFar: maxResidFAR,
       totalSF: Math.round(maxResidFAR * lotArea),
-      floors_count: Math.max(1, Math.round((maxResidFAR * lotArea) / floorPlate)),
+      applyMIH: false,
+      applyFresh: false,
+      estValue: `$${((maxResidFAR * lotArea * 600) / 1000000).toFixed(1)}M`,
     },
     // MIH bonus
     {
       label: "Max w/ MIH Bonus",
       tag: `FAR ${(maxResidFAR + mihBonus).toFixed(2)}`,
       tagColor: "bg-blue-50 text-blue-700 border-blue-200",
-      floors: buildScenarioFloors(maxWithMIH * lotArea, Math.round(lotArea * 0.5), "residential", "community_facility"),
-      farUsed: parseFloat(maxWithMIH.toFixed(2)),
-      maxFar: maxWithMIH,
-      totalSF: Math.round(maxWithMIH * lotArea),
-      floors_count: Math.max(1, Math.round((maxWithMIH * lotArea) / Math.round(lotArea * 0.5))),
+      floors: buildScenarioFloors((maxResidFAR + mihBonus) * lotArea, Math.round(lotArea * 0.5), "residential", "community_facility"),
+      farUsed: parseFloat((maxResidFAR + mihBonus).toFixed(2)),
+      maxFar: maxResidFAR + mihBonus,
+      totalSF: Math.round((maxResidFAR + mihBonus) * lotArea),
+      applyMIH: true,
+      applyFresh: false,
+      estValue: `$${(((maxResidFAR + mihBonus) * lotArea * 550) / 1000000).toFixed(1)}M`,
     },
-    // Mixed-use commercial ground
-    ...(zoningDistrict?.startsWith("C") || zoningDistrict?.startsWith("R")
-      ? [
-          {
-            label: "Mixed-Use (1F Comm)",
-            tag: "Commercial",
-            tagColor: "bg-red-50 text-red-700 border-red-200",
-            floors: buildScenarioFloors(maxResidFAR * lotArea, floorPlate, "residential", "commercial"),
-            farUsed: maxResidFAR,
-            maxFar: maxResidFAR,
-            totalSF: Math.round(maxResidFAR * lotArea),
-            floors_count: Math.max(1, Math.round((maxResidFAR * lotArea) / floorPlate)),
-          },
-        ]
-      : []),
+    // FRESH bonus
+    {
+      label: "FRESH Mixed-Use",
+      tag: `FAR ${(maxResidFAR + freshBonus).toFixed(2)}`,
+      tagColor: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      floors: buildScenarioFloors((maxResidFAR + freshBonus) * lotArea, Math.round(lotArea * 0.8), "residential", "commercial"),
+      farUsed: parseFloat((maxResidFAR + freshBonus).toFixed(2)),
+      maxFar: maxResidFAR + freshBonus,
+      totalSF: Math.round((maxResidFAR + freshBonus) * lotArea),
+      applyMIH: false,
+      applyFresh: true,
+      estValue: `$${(((maxResidFAR + freshBonus) * lotArea * 580) / 1000000).toFixed(1)}M`,
+    },
+    // Full Bonus (MIH + FRESH)
+    {
+      label: "Max Performance",
+      tag: `FAR ${(maxResidFAR + mihBonus + freshBonus).toFixed(2)}`,
+      tagColor: "bg-violet-50 text-violet-700 border-violet-200",
+      floors: buildScenarioFloors((maxResidFAR + mihBonus + freshBonus) * lotArea, Math.round(lotArea * 0.45), "residential", "commercial"),
+      farUsed: parseFloat((maxResidFAR + mihBonus + freshBonus).toFixed(2)),
+      maxFar: maxResidFAR + mihBonus + freshBonus,
+      totalSF: Math.round((maxResidFAR + mihBonus + freshBonus) * lotArea),
+      applyMIH: true,
+      applyFresh: true,
+      estValue: `$${(((maxResidFAR + mihBonus + freshBonus) * lotArea * 520) / 1000000).toFixed(1)}M`,
+    },
   ];
 
   return (
@@ -158,7 +164,7 @@ export default function ScenarioComparison({
                     
                     {idx !== 0 && onApplyScenario && (
                       <button
-                        onClick={() => onApplyScenario(sc.floors)}
+                        onClick={() => onApplyScenario(sc.floors, sc.applyMIH, sc.applyFresh)}
                         className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-black uppercase tracking-wider rounded-lg transition-all shadow-sm shadow-blue-500/20 active:scale-95"
                       >
                         Generate Scenario

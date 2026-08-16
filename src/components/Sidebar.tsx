@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useZoning } from "@/context/ZoningContext";
-import { Info, Map as MapIcon, BookOpen, ChevronRight, Loader2, Plus, Search, Copy, X, Trash2, Bot, User } from "lucide-react";
+import { Info, Map as MapIcon, BookOpen, ChevronRight, Loader2, Plus, Search, Copy, X, Trash2, Bot, User, Construction } from "lucide-react";
 import ReactMarkdown from 'react-markdown';
 import MassingPreview from "./MassingPreview";
 import ScratchPad from "./ScratchPad";
@@ -80,6 +80,8 @@ export default function Sidebar() {
   const totalCFArea = floorsList.filter(f => f.use === 'community_facility').reduce((sum, f) => sum + f.area, 0);
   
   const calculatedFAR = lotData?.metadata?.lotArea ? (totalBuildArea / lotData.metadata.lotArea).toFixed(2) : "0.00";
+  const baseResFAR = parseFloat(lotData?.metadata?.maxResidFAR || "0");
+  const potentialMIH = baseResFAR >= 10 ? 2.0 : baseResFAR >= 6 ? 1.18 : baseResFAR * 0.2;
 
   useEffect(() => {
     setShowDetails(false);
@@ -128,7 +130,9 @@ export default function Sidebar() {
             builtFAR: (results.reduce((sum, r) => sum + (parseFloat(r.metadata?.builtFAR) || 0), 0) / results.length).toFixed(2),
             maxResidFAR: results[0].metadata?.maxResidFAR, // Assume first lot's rules for MVP
             maxCommFAR: results[0].metadata?.maxCommFAR,
-            floors: results.reduce((sum, r) => sum + (parseInt(r.metadata?.floors) || 0), 0)
+            floors: results.reduce((sum, r) => sum + (parseInt(r.metadata?.floors) || 0), 0),
+            lat: results[0].metadata?.lat,
+            lng: results[0].metadata?.lng
           },
           taxData: results[0].taxData,
           subLots: results
@@ -214,6 +218,8 @@ export default function Sidebar() {
     }
   }, [chatMessages, chatLoading, activeTab]);
 
+  const [ragAvailable, setRagAvailable] = useState<boolean | null>(null);
+
   const fetchAiSummary = async (districts: string[], q?: string) => {
     const userText = q?.trim();
     if (!userText) return;
@@ -248,6 +254,10 @@ export default function Sidebar() {
       const data = await response.json();
       if (data.error) throw new Error(data.error);
       
+      if (typeof data.ragAvailable === "boolean") {
+        setRagAvailable(data.ragAvailable);
+      }
+
       let mainText = data.response;
       const followUpMatch = mainText.match(/\[FOLLOW_UPS:\s*(\[[\s\S]*?\])\]/);
       
@@ -266,7 +276,7 @@ export default function Sidebar() {
       setChatMessages(prev => [...prev, { role: 'ai', text: mainText }]);
     } catch (error: any) {
       console.error("Chat error:", error);
-      setChatMessages(prev => [...prev, { role: 'ai', text: `⚠️ ${error.message}. Please check your API keys in .env.local.` }]);
+      setChatMessages(prev => [...prev, { role: 'ai', text: `Sorry, I encountered an issue retrieving the response (${error.message || "Network Error"}). Please try asking again.` }]);
     } finally {
       setChatLoading(false);
     }
@@ -303,7 +313,7 @@ export default function Sidebar() {
 
   const [suggestions, setSuggestions] = useState<any[]>([]);
 
-  const [neighborhoodData, setNeighborhoodData] = useState<{ subways: any[], parks: any[] }>({ subways: [], parks: [] });
+  const [neighborhoodData, setNeighborhoodData] = useState<{ subways: any[], parks: any[], permits: any[] }>({ subways: [], parks: [], permits: [] });
 
   useEffect(() => {
     if (selectedBBLs.length === 0) return;
@@ -331,7 +341,24 @@ export default function Sidebar() {
         ]);
 
         const [subData, parkData] = await Promise.all([subRes.json(), parkRes.json()]);
-        setNeighborhoodData({ subways: subData.rows || [], parks: parkData.rows || [] });
+        
+        // Fetch permits from NYC Open Data (DOB Permit Issuance) within 500ft (~152m)
+        let permits = [];
+        if (lotData?.metadata?.lat && lotData?.metadata?.lng) {
+          try {
+            const permitUrl = `https://data.cityofnewyork.us/resource/ipu7-due4.json?$where=within_circle(gis_point, ${lotData.metadata.lat}, ${lotData.metadata.lng}, 152)&$order=issuance_date DESC&$limit=5`;
+            const permitRes = await fetch(permitUrl);
+            if (permitRes.ok) permits = await permitRes.json();
+          } catch (e) {
+            console.warn("Permit fetch failed:", e);
+          }
+        }
+
+        setNeighborhoodData({ 
+          subways: subData.rows || [], 
+          parks: parkData.rows || [],
+          permits: permits || []
+        });
       } catch (err) {
         console.error("Error fetching neighborhood data:", err);
       }
@@ -422,19 +449,32 @@ export default function Sidebar() {
             <div className="p-3 bg-white border-b border-slate-100 sticky top-0 z-20 shadow-sm no-print">
               <div className="flex items-center justify-between gap-2">
                 {/* Persona Switcher */}
-                <div className="flex gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
-                  {(['developer', 'citizen', 'architect'] as const).map(p => (
-                    <button
-                      key={p}
-                      onClick={() => setPersona(p)}
-                      className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-tighter transition-all ${
-                        persona === p ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2">
+                  <div className="flex gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
+                    {(['developer', 'citizen', 'architect'] as const).map(p => (
+                      <button
+                        key={p}
+                        onClick={() => setPersona(p)}
+                        className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-tighter transition-all ${
+                          persona === p ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+
+                  {ragAvailable !== null && (
+                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                      ragAvailable 
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                    }`}>
+                      {ragAvailable ? '⚡ Vector RAG' : '💡 General Knowledge'}
+                    </span>
+                  )}
                 </div>
+
                 {/* Clear chat */}
                 {chatMessages.length > 0 && (
                   <button
@@ -746,27 +786,38 @@ export default function Sidebar() {
                 </div>
 
                 {/* QUICK DASHBOARD */}
-                <div className="grid grid-cols-3 gap-3 py-5 border-y border-slate-200">
-                  <div className="space-y-1 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <GlossaryTooltip termId="far">
-                      <p className="text-[9px] font-black text-slate-500 uppercase tracking-wider inline-flex">Built FAR</p>
-                    </GlossaryTooltip>
-                    <p className="text-base font-black text-slate-800">{lotData?.metadata?.builtFAR}</p>
+                <div className="grid grid-cols-3 gap-2.5 pt-4 pb-6 border-y border-slate-100/50">
+                  {/* Card 1: Built FAR */}
+                  <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between hover:scale-[1.02] hover:shadow-md transition-all duration-200">
+                    <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 border-b border-slate-100 pb-1">Built FAR</p>
+                    <p className="text-xl font-black text-slate-800 leading-none tabular-nums">
+                      {parseFloat(lotData?.metadata?.builtFAR || "0").toFixed(2)}
+                    </p>
                   </div>
-                  <div className="space-y-1 bg-blue-50/50 p-2 rounded-lg border border-blue-100/50 text-center">
-                    <GlossaryTooltip termId="far">
-                      <p className="text-[9px] font-black text-blue-500 uppercase tracking-wider inline-flex">Max Res FAR</p>
-                    </GlossaryTooltip>
-                    <div className="flex flex-col items-center">
-                      <p className="text-base font-black text-blue-700">{lotData?.metadata?.maxResidFAR || "N/A"}</p>
-                      {lotData?.metadata?.maxResidFAR && (
-                        <p className="text-[8px] text-blue-500 font-bold tracking-tighter">({(parseFloat(lotData.metadata.maxResidFAR) * 1.2).toFixed(2)} w/ MIH)</p>
-                      )}
+
+                  {/* Card 2: Max Res FAR */}
+                  <div className="bg-white p-3 rounded-2xl border border-blue-200 shadow-sm flex flex-col justify-between text-center hover:scale-[1.02] hover:shadow-md transition-all duration-200">
+                    <p className="text-[8px] font-black text-blue-500 uppercase tracking-widest mb-2 border-b border-blue-100 pb-1">Max Res FAR</p>
+                    <div className="flex flex-col gap-1">
+                      <p className="text-xl font-black text-blue-700 leading-none tabular-nums">
+                        {parseFloat(lotData?.metadata?.maxResidFAR || "0").toFixed(1)}
+                      </p>
+                      <p className="text-[8px] font-bold text-blue-400 tabular-nums">
+                        ({(parseFloat(lotData?.metadata?.maxResidFAR || "0") + potentialMIH).toFixed(2)} w/ MIH)
+                      </p>
                     </div>
                   </div>
-                  <div className={`space-y-1 p-2 rounded-lg border text-right ${parseFloat(lotData?.metadata?.builtFAR) > parseFloat(lotData?.metadata?.maxResidFAR) ? 'bg-red-50 border-red-100' : 'bg-emerald-50 border-emerald-100'}`}>
-                    <p className={`text-[9px] font-black uppercase tracking-wider ${parseFloat(lotData?.metadata?.builtFAR) > parseFloat(lotData?.metadata?.maxResidFAR) ? 'text-red-500' : 'text-emerald-600'}`}>Utilization</p>
-                    <p className={`text-base font-black ${parseFloat(lotData?.metadata?.builtFAR) > parseFloat(lotData?.metadata?.maxResidFAR) ? 'text-red-700' : 'text-emerald-700'}`}>
+
+                  {/* Card 3: Utilization */}
+                  <div className={`p-3 rounded-2xl border shadow-sm flex flex-col justify-between text-right hover:scale-[1.02] hover:shadow-md transition-all duration-200 ${
+                    (parseFloat(lotData?.metadata?.builtFAR) / parseFloat(lotData?.metadata?.maxResidFAR)) > 1 ? 'bg-amber-50/50 border-amber-200' : 'bg-emerald-50/50 border-emerald-200'
+                  }`}>
+                    <p className={`text-[8px] font-black uppercase tracking-widest mb-2 border-b pb-1 text-right ${
+                      (parseFloat(lotData?.metadata?.builtFAR) / parseFloat(lotData?.metadata?.maxResidFAR)) > 1 ? 'text-amber-500 border-amber-200' : 'text-emerald-500 border-emerald-200'
+                    }`}>Utilization</p>
+                    <p className={`text-xl font-black leading-none tabular-nums ${
+                      (parseFloat(lotData?.metadata?.builtFAR) / parseFloat(lotData?.metadata?.maxResidFAR)) > 1 ? 'text-amber-600' : 'text-emerald-600'
+                    }`}>
                       {lotData?.metadata?.maxResidFAR ? Math.round((parseFloat(lotData.metadata.builtFAR) / parseFloat(lotData.metadata.maxResidFAR)) * 100) : 0}%
                     </p>
                   </div>
@@ -784,14 +835,22 @@ export default function Sidebar() {
                       </div>
                       
                       {lotData?.metadata && (
-                        <div className="grid grid-cols-2 gap-3 py-3 border-t border-slate-50">
+                        <div className="grid grid-cols-2 gap-y-4 gap-x-6 py-4 border-t border-slate-50">
                           <div className="space-y-0.5">
                             <p className="text-[9px] font-bold text-slate-400 uppercase">Existing Floors</p>
-                            <p className="text-sm font-bold text-slate-700">{lotData.metadata.floors}</p>
+                            <p className="text-sm font-black text-slate-700">{lotData.metadata.numFloors || lotData.metadata.floors || "0"}</p>
                           </div>
                           <div className="space-y-0.5 text-right">
                             <p className="text-[9px] font-bold text-slate-400 uppercase">Lot Area</p>
-                            <p className="text-sm font-bold text-slate-700">{lotData.metadata.lotArea?.toLocaleString()} <span className="text-[10px] font-normal">sf</span></p>
+                            <p className="text-sm font-black text-slate-700">{lotData.metadata.lotArea?.toLocaleString()} <span className="text-[10px] font-normal opacity-60">sf</span></p>
+                          </div>
+                          <div className="space-y-0.5">
+                            <p className="text-[9px] font-bold text-slate-400 uppercase">Base Height (Est)</p>
+                            <p className="text-sm font-black text-slate-700">{massingProfile?.baseHeightFt || "40-65"} <span className="text-[10px] font-normal opacity-60">ft</span></p>
+                          </div>
+                          <div className="space-y-0.5 text-right">
+                            <p className="text-[9px] font-bold text-slate-400 uppercase">Max Height (Est)</p>
+                            <p className="text-sm font-black text-slate-700">{massingProfile ? Math.round(massingProfile.baseHeightFt * 1.5) : "80+"} <span className="text-[10px] font-normal opacity-60">ft</span></p>
                           </div>
                         </div>
                       )}
@@ -862,11 +921,27 @@ export default function Sidebar() {
 
                     <div className="space-y-3">
                       <div className="flex items-center gap-2 text-slate-800 font-bold text-xs px-1">
-                        <Loader2 size={14} className="text-amber-500" />
+                        <Construction size={14} className="text-amber-500" />
                         <span>Construction & Permits</span>
                       </div>
-                      <div className="p-4 bg-white border border-slate-100 rounded-xl shadow-sm space-y-3">
-                        <div className="flex flex-col gap-2">
+                      <div className="p-4 bg-white border border-slate-100 rounded-xl shadow-sm space-y-4">
+                        <div className="space-y-2">
+                          <p className="text-[9px] font-bold text-slate-400 uppercase">Recent Activity (500ft)</p>
+                          <div className="space-y-1.5">
+                            {neighborhoodData.permits.map((p, idx) => (
+                              <div key={idx} className="flex items-center justify-between bg-slate-50/50 px-3 py-2 rounded-lg border border-slate-100/50">
+                                <div className="flex flex-col">
+                                  <span className="text-[10px] font-bold text-slate-700 truncate max-w-[120px]">{p.job_type}: {p.permit_type}</span>
+                                  <span className="text-[8px] text-amber-600 font-bold uppercase tracking-tighter">{p.house_number} {p.street_name}</span>
+                                </div>
+                                <span className="text-[9px] font-mono text-slate-400 whitespace-nowrap">{new Date(p.issuance_date).toLocaleDateString('en-US', { month: 'short', year: '2-digit' })}</span>
+                              </div>
+                            ))}
+                            {neighborhoodData.permits.length === 0 && <p className="text-[9px] text-slate-400 italic">No recent permit activity found.</p>}
+                          </div>
+                        </div>
+                        
+                        <div className="flex flex-col gap-2 pt-2 border-t border-slate-50">
                           <div className="flex items-center justify-between">
                             <p className="text-[10px] font-bold text-slate-400 uppercase">Property Profile (BIS)</p>
                             <a 
@@ -1009,9 +1084,6 @@ export default function Sidebar() {
                                 </button>
                               </div>
                             </div>
-                            {activeScratchFloor === floor.id && (
-                              <ScratchPad floorId={floor.id} onClose={() => setActiveScratchFloor(null)} />
-                            )}
                           </div>
                         ))}
                       </div>
@@ -1290,6 +1362,13 @@ export default function Sidebar() {
         <div className="h-full w-full animate-in fade-in duration-300">
           <UseGroupMatrix />
         </div>
+      )}
+      {/* GLOBAL SCRATCHPAD DRAWER */}
+      {activeScratchFloor !== null && (
+        <ScratchPad 
+          floorId={activeScratchFloor} 
+          onClose={() => setActiveScratchFloor(null)} 
+        />
       )}
     </div>
   );

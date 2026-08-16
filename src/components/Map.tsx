@@ -15,10 +15,27 @@ export default function Map() {
     floorsList, setFloorsList,
     floorGeometries,
     mapMode, setMapMode,
-    isWideStreet
+    isWideStreet, setIsWideStreet
   } = useZoning();
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  
+  const createStripeImage = (m: maplibregl.Map) => {
+    const size = 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const colors = ['#a855f7', '#ef4444', '#facc15'];
+    const stripeWidth = size / colors.length;
+    for (let i = 0; i < colors.length; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.fillRect(i * stripeWidth, 0, stripeWidth, size);
+    }
+    const data = ctx.getImageData(0, 0, size, size);
+    if (!m.hasImage('zoning-stripe')) m.addImage('zoning-stripe', data);
+  };
+
   const [lng, setLng] = useState(-73.985); 
   const [lat, setLat] = useState(40.7484);
   const [zoom, setZoom] = useState(14);
@@ -76,25 +93,24 @@ export default function Map() {
       // For now, focus on the selected lot extrusion
       
       // Add Context Buildings (3D Footprints)
+      // Add Context Buildings (3D Footprints) - Targeted 0.5 mile radius
       map.current?.addSource('context-buildings', {
-        type: 'vector',
-        tiles: ['https://tiles.arcgis.com/tiles/yG5s3afENB5iO9Jp/arcgis/rest/services/NYC_Building_Footprints/VectorTileServer/tile/{z}/{y}/{x}.pbf']
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
       });
-
+      
       map.current?.addLayer({
         id: 'context-buildings-layer',
         type: 'fill-extrusion',
         source: 'context-buildings',
-        'source-layer': 'BuildingFootprint',
-        minzoom: 15.5,
         paint: {
-          'fill-extrusion-color': '#f1f5f9',
-          'fill-extrusion-height': ['*', ['get', 'heightroof'], 0.3048], // ft to m
+          'fill-extrusion-color': '#e2e8f0',
+          'fill-extrusion-height': ['*', ['get', 'height'], 0.3048], // ft to m
           'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.6
+          'fill-extrusion-opacity': 0.5
         },
         layout: {
-          visibility: 'none' // Hidden by default, shown in 3D mode
+          visibility: 'none'
         }
       });
 
@@ -132,8 +148,25 @@ export default function Map() {
         source: 'selected-lot',
         paint: {
           'fill-color': ['get', 'district_color'],
-          'fill-opacity': 0.4,
+          'fill-opacity': [
+            'case',
+            ['boolean', ['get', 'is_split'], false],
+            0, // Hide solid fill if split
+            0.4
+          ],
           'fill-outline-color': '#1e293b'
+        }
+      });
+
+      // Special layer for split lots with stripes
+      map.current?.addLayer({
+        id: 'lot-highlight-split',
+        type: 'fill',
+        source: 'selected-lot',
+        filter: ['==', ['get', 'is_split'], true],
+        paint: {
+          'fill-pattern': 'zoning-stripe',
+          'fill-opacity': 0.6
         }
       });
 
@@ -369,6 +402,92 @@ export default function Map() {
     }
   }, [showEnvelope]);
 
+  // Fetch Context Buildings in 3D Mode
+  useEffect(() => {
+    if (!map.current || !lotGeometry || mapMode !== '3D') {
+      if (map.current) {
+        const source = map.current.getSource("context-buildings") as maplibregl.GeoJSONSource;
+        if (source) source.setData({ type: "FeatureCollection", features: [] });
+      }
+      return;
+    }
+
+    const fetchContext = async () => {
+      try {
+        const centroid = turf.centroid(lotGeometry);
+        const [lng, lat] = centroid.geometry.coordinates;
+        
+        // Fetch buildings within approx 0.5 mile (804m) from official ArcGIS source
+        // We use a bounding box for efficiency
+        const buffer = 0.008; // approx 800m in lat/lng degrees
+        const bbox = `${lng - buffer},${lat - buffer},${lng + buffer},${lat + buffer}`;
+        
+        const url = `https://services1.arcgis.com/dt9u7is79fN7uMv8/arcgis/rest/services/Building_Footprints_Latest/FeatureServer/0/query?where=1%3D1&geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&outFields=heightroof&returnGeometry=true&f=geojson`;
+        
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        if (data.features) {
+          const features = data.features.map((f: any) => ({
+            type: 'Feature',
+            geometry: f.geometry,
+            properties: { height: parseFloat(f.properties.heightroof) || 20 }
+          }));
+          
+          const source = map.current?.getSource("context-buildings") as maplibregl.GeoJSONSource;
+          if (source && map.current) {
+            source.setData({
+              type: 'FeatureCollection',
+              features
+            });
+            map.current.setLayoutProperty('context-buildings-layer', 'visibility', 'visible');
+          }
+        }
+      } catch (err) {
+        console.warn("Context fetch failed:", err);
+      }
+    };
+
+    fetchContext();
+  }, [lotGeometry, mapMode]);
+
+  // Fetch Street Width Info from DCM
+  useEffect(() => {
+    if (!lotGeometry) return;
+
+    const fetchStreetWidth = async () => {
+      try {
+        const centroid = turf.centroid(lotGeometry);
+        const [lng, lat] = centroid.geometry.coordinates;
+        
+        // Query DCM for nearest street features
+        const buffer = 0.0005; // Tight buffer (~50m)
+        const bbox = `${lng - buffer},${lat - buffer},${lng + buffer},${lat + buffer}`;
+        const url = `https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/DCM_Digital_City_Map/FeatureServer/0/query?geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&outFields=Record_ST,Feat_Type&returnGeometry=false&f=json`;
+        
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        if (data.features && data.features.length > 0) {
+          // Check if any nearby street is likely "Wide" (75ft+)
+          // Avenues, Broadways, Boulevards, and many "St" in Midtown are wide.
+          const wideKeywords = ['AVE', 'AVENUE', 'BROADWAY', 'BLVD', 'BOULEVARD', 'EXPWY', 'EXPRESSWAY', 'PKWY', 'PARKWAY', 'CANAL', 'CHAMBERS', '14 ST', '23 ST', '34 ST', '42 ST', '57 ST', '125 ST'];
+          const isWide = data.features.some((f: any) => {
+            const name = (f.attributes.Record_ST || "").toUpperCase();
+            return wideKeywords.some(kw => name.includes(kw));
+          });
+          
+          setIsWideStreet(isWide);
+          console.log(`Detected street: ${data.features[0].attributes.Record_ST}, Wide: ${isWide}`);
+        }
+      } catch (err) {
+        console.warn("Street width fetch failed:", err);
+      }
+    };
+
+    fetchStreetWidth();
+  }, [lotGeometry]);
+
   useEffect(() => {
     if (!map.current || selectedBBLs.length === 0) {
       if (map.current) {
@@ -380,47 +499,44 @@ export default function Map() {
 
     const updateHighlight = async () => {
       try {
-        const query = `SELECT ST_AsGeoJSON(the_geom) as geom FROM mappluto WHERE bbl IN (${selectedBBLs.map(id => `'${id}'`).join(',')})`;
+        const query = `
+          SELECT ST_AsGeoJSON(the_geom) as geom, zonedist1, zonedist2, zonedist3 
+          FROM mappluto 
+          WHERE bbl IN (${selectedBBLs.map(id => `'${id}'`).join(',')})
+        `;
         const response = await fetch(`https://planninglabs.carto.com/api/v2/sql?q=${encodeURIComponent(query)}`);
         const data = await response.json();
 
         if (data.rows && data.rows.length > 0) {
-          const geoms = data.rows.map((r: any) => JSON.parse(r.geom));
-          
-          // Union all lot geometries for the assemblage
-          let combined: any = geoms[0];
-          if (geoms.length > 1) {
-            try {
-              let unioned = turf.feature(geoms[0]);
-              for (let i = 1; i < geoms.length; i++) {
-                unioned = turf.union(turf.featureCollection([unioned, turf.feature(geoms[i])])) as any;
-              }
-              combined = unioned.geometry;
-            } catch (err) {
-              console.error("Union failed:", err);
-            }
-          }
-          
-          setLotGeometry(combined);
-
-          // Determine color based on district
-          const district = lotData?.zoningDistricts?.[0]?.toUpperCase() || "";
-          const districtColor = district.startsWith('M') ? '#a855f7' : // Purple
-                               district.startsWith('C') ? '#ef4444' : // Red
-                               district.startsWith('R') ? '#facc15' : // Yellow
-                               '#2563eb'; // Blue default
-
           const source = map.current?.getSource("selected-lot") as maplibregl.GeoJSONSource;
           if (source) {
+            const features = data.rows.map((r: any) => {
+              const geom = JSON.parse(r.geom);
+              const district = r.zonedist1?.toUpperCase() || "";
+              
+              const districtColor = district.startsWith('M') ? '#a855f7' : // Purple
+                                   district.startsWith('C') ? '#ef4444' : // Red
+                                   district.startsWith('R') ? '#facc15' : // Yellow
+                                   '#2563eb'; // Blue default
+              
+              return {
+                type: "Feature",
+                geometry: geom,
+                properties: { 
+                  district_color: districtColor,
+                  is_split: !!r.zonedist2
+                }
+              };
+            });
+
             source.setData({
               type: "FeatureCollection",
-              features: geoms.map((g: any) => ({ 
-                type: "Feature", 
-                geometry: g, 
-                properties: { district_color: districtColor } 
-              }))
+              features
             });
             
+            const geoms = data.rows.map((r: any) => JSON.parse(r.geom));
+            setLotGeometry(geoms.length > 1 ? turf.union(turf.featureCollection(geoms.map((g: any) => turf.feature(g))))?.geometry : geoms[0]);
+
             // Fit map to bounds of all lots
             const collection = turf.featureCollection(geoms.map((g: any) => turf.feature(g)));
             const bbox = turf.bbox(collection);
