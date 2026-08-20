@@ -90,10 +90,9 @@ flowchart TD
 
     subgraph Spatial_Engine [Client-Side Geometry & Massing Engine]
         Extractor --> Sanitize[Turf.js: Geometry Sanitization & Appendage Pruning]
-        Sanitize --> Offset[Straight-Edge Mitered Polygon Offsetting: straightPolygonOffset]
-        Offset --> Viability[Viability Filter: Min 30ft Slab Width & 800 SF Floor Minimum]
+        Sanitize --> Offset[Straight-Edge Polygon Offsetting: straightPolygonOffset]
+        Offset --> Viability[Viability Filter: Min Slab Width & Floor Area]
         Viability --> Extrude[MapLibre GL JS: 60 FPS 3D Parametric Extrusions]
-        Extrude --> Context[0.5-Mile 3D Surrounding Building Context Mesh]
     end
 
     subgraph AI_Advisor [ZR-Scout Grounded Advisor]
@@ -110,10 +109,9 @@ flowchart TD
 ```
 
 ### Architectural & Geometry Engine Highlights
-* **Straight-Edge Mitered Offsetting (`straightPolygonOffset`)**: Standard GIS polygon buffers create rounded, capsule-like corners that look unrealistic for buildings. ZR-Explore uses linear mitered intersection offsetting to maintain **sharp 90° planar orthogonal walls**.
-* **30-Foot Habitable Slab Width (`MIN_SLAB_WIDTH_FT = 30`)**: Eliminates unbuildable paper-thin floor slices by ensuring all massing tiers can physically accommodate rooms, corridors, and structural cores.
-* **800 SF Minimum Floor Threshold (`MIN_FLOOR_AREA_SQFT = 800`)**: Enforces viable floor plates (at least 2 apartments + elevator/stair core) before stacking upper setback floors.
-* **0.5-Mile 3D Urban Context**: Loads surrounding building heights within an 800m radius of the selected lot, providing realistic urban scale while maintaining 60 FPS performance.
+* **Straight-Edge Mitered Offsetting**: Uses linear mitered polygon offsetting to maintain sharp 90° orthogonal building walls rather than rounded GIS buffers.
+* **Realistic Floor Viability Filtering**: Automatically enforces minimum 30-ft slab widths and 800 sq ft floor plate thresholds to prevent unbuildable paper-thin floor slices.
+* **Real-Time 3D Parametric Extrusions**: Generates stepped massing tiers, street-wall heights, and sky exposure planes at 60 FPS in MapLibre GL JS.
 
 ### Tech Stack & Repository Structure
 * **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4
