@@ -15,7 +15,7 @@
 
 ---
 
-## 1. Why I Built This
+## 1. Overview & Problem Statement
 
 Most municipal zoning tools (such as ZoLa or OASIS) stop at showing flat 2D district boundaries on a map. But for architects, urban planners, real estate developers, and everyday residents, the real question is always: **"What can I actually build on this lot, and what are the trade-offs?"**
 
@@ -29,7 +29,17 @@ Finding the answer traditionally requires:
 
 ---
 
-## 2. Tri-Persona Guidance
+## 2. Product Scope & Capabilities
+
+### 🌟 Key Features
+
+1. **Interactive 3D Massing Builder**: Stack residential, commercial, and community facility floors in real time. The parametric engine dynamically computes street-wall heights, required setbacks, and overall FAR utilization.
+2. **Scenario Comparison Grid**: Test As-of-Right massing side-by-side with MIH affordable housing options, FRESH supermarket bonuses, and maximum performance blueprints.
+3. **Multi-Lot Assemblage**: Select multiple adjacent tax lots (Shift+Click) to calculate merged site boundaries, combined transferable floor area, and revised corner lot rules.
+4. **Grounded AI Consultant (ZR-Scout)**: Delivers clear answers grounded in the specific parcel's metadata (lot dimensions, zoning overlays, built FAR) and quotes exact NYC Zoning Resolution section citations.
+5. **Print-Ready Feasibility Dossier**: Generate clean 1-page PDF feasibility packages (`@media print`) complete with 3D massing diagrams, floor program schedules, and FAR utilization breakdowns.
+
+### 👥 Tri-Persona Guidance System
 
 Zoning decisions affect different stakeholders in distinct ways. ZR-Explore adapts its analysis for three key perspectives:
 
@@ -48,24 +58,26 @@ flowchart TD
     end
 ```
 
-### 💼 1. Developer View
+#### 💼 1. Developer View
 * **Yield & Bulk Optimization**: Instant calculation of maximum buildable square footage, allowable Floor Area Ratio (FAR), and unused development rights.
 * **Pro-Forma Lite**: Side-by-side scenario modeling (As-of-Right vs. MIH vs. FRESH bonuses) with live estimated development cost and project value calculations.
 * **Multi-Lot Assemblage**: Group adjacent parcels to compute merged lot area, combined FAR, and unified zoning envelopes.
 
-### 📐 2. Architect View
+#### 📐 2. Architect View
 * **Parametric 3D Massing**: Dynamic setbacks, street-wall heights, and floor stacking tailored to NYC Zoning Resolution articles (ZR §23-662 / §23-664).
 * **Sky Exposure Plane (SEP) Solver**: Computes angular setback slopes for narrow (<75 ft) vs. wide (≥75 ft) streets.
 * **Use Group Matrix**: Interactive compliance directory for NYC Use Groups 1 through 18.
 
-### 🏡 3. Resident & Community View
+#### 🏡 3. Resident & Community View
 * **Plain-English Translations**: Converts abstract zoning codes (e.g. *"R7A with C2-4 overlay, FAR 4.0"*) into understandable scale: 8 stories, ~80 ft height, ground-floor retail.
 * **Neighborhood Context**: Highlights required affordable housing units under MIH, shadow considerations, and permitted retail uses.
 * **Direct DOB Linkage**: One-click lookup in NYC DOB BIS / DOB NOW for active permits, filings, and violations.
 
 ---
 
-## 3. Architecture & Data Flow
+## 3. Technical Architecture & Implementation
+
+### Architecture & Data Flow
 
 ```mermaid
 flowchart TD
@@ -97,29 +109,13 @@ flowchart TD
     Spatial_Engine & AI_Advisor --> Workbench[Interactive Workbench: 3D HUD, ScratchPad, Scenario Matrix & Print PDF Dossier]
 ```
 
----
-
-## 4. Key Features
-
-1. **Interactive 3D Massing Builder**: Stack residential, commercial, and community facility floors in real time. The engine dynamically computes street-wall heights, required setbacks, and overall FAR utilization.
-2. **Scenario Comparison Grid**: Test As-of-Right massing side-by-side with MIH affordable housing options, FRESH supermarket bonuses, and maximum performance blueprints.
-3. **Multi-Lot Assemblage**: Select multiple adjacent tax lots (Shift+Click) to calculate merged site boundaries, combined transferable floor area, and revised corner lot rules.
-4. **Grounded AI Consultant (ZR-Scout)**: Delivers clear answers grounded in the specific parcel's metadata (lot dimensions, zoning overlays, built FAR) and quotes exact NYC Zoning Resolution section citations.
-5. **Print-Ready Feasibility Dossier**: Generate clean 1-page PDF feasibility packages (`@media print`) complete with 3D massing diagrams, floor program schedules, and FAR utilization breakdowns.
-
----
-
-## 5. Architectural & Geometry Highlights
-
+### Architectural & Geometry Engine Highlights
 * **Straight-Edge Mitered Offsetting (`straightPolygonOffset`)**: Standard GIS polygon buffers create rounded, capsule-like corners that look unrealistic for buildings. ZR-Explore uses linear mitered intersection offsetting to maintain **sharp 90° planar orthogonal walls**.
 * **30-Foot Habitable Slab Width (`MIN_SLAB_WIDTH_FT = 30`)**: Eliminates unbuildable paper-thin floor slices by ensuring all massing tiers can physically accommodate rooms, corridors, and structural cores.
 * **800 SF Minimum Floor Threshold (`MIN_FLOOR_AREA_SQFT = 800`)**: Enforces viable floor plates (at least 2 apartments + elevator/stair core) before stacking upper setback floors.
 * **0.5-Mile 3D Urban Context**: Loads surrounding building heights within an 800m radius of the selected lot, providing realistic urban scale while maintaining 60 FPS performance.
 
----
-
-## 6. Tech Stack & Repository Structure
-
+### Tech Stack & Repository Structure
 * **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4
 * **Spatial & 3D**: MapLibre GL JS 5, Turf.js
 * **Data Sources**: NYC Planning MapPLUTO, NYC Planning Labs Carto SQL API, NYC Open Data (DOB permits)
@@ -170,7 +166,13 @@ _6_zoning/
 
 ---
 
-## 7. Local Development
+## 4. Getting Started & Local Development
+
+### Prerequisites
+* **Node.js**: `20.x` or higher
+* **npm** or **pnpm**
+* **Google Gemini API Key** (for ZR-Scout AI Consultant)
+* *(Optional)* **Supabase Project** with `pgvector` enabled (defaults to local vector store if omitted)
 
 ### 1. Clone the repository and install dependencies:
 ```bash
@@ -205,6 +207,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 8. License
+## 5. License
 
 MIT License © 2026 CTC3PO. Built for architectural innovation, urban planning intelligence, and spatial computing excellence.
