@@ -118,18 +118,7 @@ flowchart TD
 
 ---
 
-## 6. Built with Agentic Engineering Skills
-
-This project was built and maintained following the agentic workflows defined in `.agents/skills`:
-
-* **`writing-plans` & `executing-plans`**: Structured implementation plans and milestone tracking across UI/UX overhauls, 3D geometry engine refinements, and RAG integration.
-* **`systematic-debugging`**: Root-cause analysis for geometric edge cases (non-convex corner lots, polygon self-intersections, and floor stacking continuity).
-* **`test-driven-development`**: Unit and benchmark verification for setback calculations, FAR aggregations, and Carto API response normalization.
-* **`verification-before-completion`**: End-to-end DOM verification, cross-browser validation, and print stylesheet rendering audits before each release.
-
----
-
-## 7. Tech Stack & Repository Structure
+## 6. Tech Stack & Repository Structure
 
 * **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4
 * **Spatial & 3D**: MapLibre GL JS 5, Turf.js
@@ -181,7 +170,7 @@ _6_zoning/
 
 ---
 
-## 8. Local Development
+## 7. Local Development
 
 ### 1. Clone the repository and install dependencies:
 ```bash
@@ -216,6 +205,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 9. License
+## 8. License
 
 MIT License © 2026 CTC3PO. Built for architectural innovation, urban planning intelligence, and spatial computing excellence.
