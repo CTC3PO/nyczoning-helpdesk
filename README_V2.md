@@ -1,6 +1,6 @@
 # ZR-Explore | NYC Zoning Navigator & 3D Massing Engine
 
-> **An interactive spatial tool that translates NYC's 4,000-page Zoning Resolution into real-time 3D building envelopes, lot yield feasibility metrics, multi-scenario comparisons, and plain-English zoning guidance for 850,000+ tax lots.**
+> An interactive 3D map that turns NYC's 4,000-page Zoning Resolution into real-time building envelopes, development yield metrics, and plain-English zoning answers for 850,000+ tax lots.
 
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.2-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19.2-61dafb?style=flat-square&logo=react)](https://react.dev/)
@@ -15,81 +15,81 @@
 
 ---
 
-## 1. Overview & Problem Statement
+## Why I Built This
 
-Most municipal zoning tools (such as ZoLa or OASIS) stop at showing flat 2D district boundaries on a map. But for architects, urban planners, real estate developers, and everyday residents, the real question is always: **"What can I actually build on this lot, and what are the trade-offs?"**
+Most municipal zoning tools (like ZoLa or OASIS) only show flat 2D district boundaries on a map. But if you're an architect, developer, planner, or local resident, the question is always: **"What can actually be built on this lot, and what are the trade-offs?"**
 
-Finding the answer traditionally requires:
-* Flipping through 4,000+ pages of dense legal code across 8 Articles of the NYC Zoning Resolution.
-* Calculating complex geometric setbacks (street-wall heights, sky exposure planes, and rear yard minimums).
-* Evaluating incentive programs like **Mandatory Inclusionary Housing (MIH)** and **FRESH supermarket bonuses**.
-* Cross-referencing property data with the Department of Buildings (DOB).
+Getting that answer usually means:
+* Digging through 4,000+ pages of NYC zoning code across 8 articles.
+* Calculating geometry setbacks, street-wall heights, sky exposure planes, and rear yard minimums.
+* Checking incentive programs like **Mandatory Inclusionary Housing (MIH)** or **FRESH supermarket bonuses**.
+* Looking up building records in DOB databases.
 
-**ZR-Explore** automates this entire feasibility process into an interactive 3D simulation running instantly in the browser at 60 FPS across all 850,000+ NYC tax lots.
+**ZR-Explore** runs all of these calculations in the browser, generating 3D building envelopes and zoning breakdowns instantly across all 850,000+ NYC tax lots.
 
 ---
 
-## 2. Product Scope & Capabilities
+## Features
 
-### 🌟 Key Features
+### Key Features
 
-1. **Interactive 3D Massing Builder**: Stack residential, commercial, and community facility floors in real time. The parametric engine dynamically computes street-wall heights, required setbacks, and overall FAR utilization.
-2. **Scenario Comparison Grid**: Test As-of-Right massing side-by-side with MIH affordable housing options, FRESH supermarket bonuses, and maximum performance blueprints.
-3. **Multi-Lot Assemblage**: Select multiple adjacent tax lots (Shift+Click) to calculate merged site boundaries, combined transferable floor area, and revised corner lot rules.
-4. **Grounded AI Consultant (ZR-Scout)**: Delivers clear answers grounded in the specific parcel's metadata (lot dimensions, zoning overlays, built FAR) and quotes exact NYC Zoning Resolution section citations.
-5. **Print-Ready Feasibility Dossier**: Generate clean 1-page PDF feasibility packages (`@media print`) complete with 3D massing diagrams, floor program schedules, and FAR utilization breakdowns.
+1. **Interactive 3D Massing**: Stack residential, commercial, and community floors in real time with dynamic setbacks, street-wall limits, and FAR calculations.
+2. **Scenario Comparisons**: Compare As-of-Right massing side-by-side against MIH affordable housing options and FRESH supermarket bonuses.
+3. **Multi-Lot Assemblage**: Select multiple adjacent tax lots (Shift+Click) to calculate combined lot area, merged FAR, and unified zoning envelopes.
+4. **Zoning Q&A (ZR-Scout)**: Ask questions about any selected parcel and get plain-English explanations grounded in the lot's metadata and exact NYC Zoning Resolution citations.
+5. **Printable Feasibility Reports**: Export a clean 1-page PDF summary (`@media print`) with 3D massing diagrams, floor program tables, and FAR utilization.
 
-### 👥 Tri-Persona Guidance System
+### Tailored Views (Developers, Architects, Residents)
 
-Zoning decisions affect different stakeholders in distinct ways. ZR-Explore adapts its analysis for three key perspectives:
+Zoning matters to different people for different reasons. ZR-Explore adjusts its metrics based on who's looking:
 
 ```mermaid
 flowchart TD
-    subgraph Personas [ZR-Explore Tri-Persona System]
-        Dev[💼 1. Developer & Investor]
-        Arch[📐 2. Architect & Planner]
-        Cit[🏡 3. Resident & Community Advocate]
+    subgraph Personas [Stakeholder Views]
+        Dev[💼 Developer & Investor]
+        Arch[📐 Architect & Planner]
+        Cit[🏡 Resident & Community]
     end
 
-    subgraph Solutions [Tailored Deliverables]
-        Dev --> D1[Max Buildable FAR + MIH Bonus Yields + Parking Rules + Pro-Forma ROI Estimates]
+    subgraph Solutions [Tailored Outputs]
+        Dev --> D1[Max Buildable FAR + MIH Bonus Yields + Parking Rules + Pro-Forma Estimates]
         Arch --> A1[Straight-Edge Setback Offsets + Sky Exposure Planes ZR §23-65 + Quality Housing Bulk]
-        Cit --> C1[Plain-English Building Heights + Sunlight Impact + Required Affordable Units + DOB Permits]
+        Cit --> C1[Plain-English Building Heights + Sunlight Impact + Required Affordable Units + DOB Links]
     end
 ```
 
-#### 💼 1. Developer View
-* **Yield & Bulk Optimization**: Instant calculation of maximum buildable square footage, allowable Floor Area Ratio (FAR), and unused development rights.
-* **Pro-Forma Lite**: Side-by-side scenario modeling (As-of-Right vs. MIH vs. FRESH bonuses) with live estimated development cost and project value calculations.
-* **Multi-Lot Assemblage**: Group adjacent parcels to compute merged lot area, combined FAR, and unified zoning envelopes.
+#### 💼 Developer View
+* **Yield & FAR Optimization**: Instant calculation of maximum buildable square footage, allowable Floor Area Ratio (FAR), and unused air rights.
+* **Quick Pro-Forma**: Compare development scenarios (As-of-Right vs. MIH vs. FRESH) with live cost and value estimates.
+* **Lot Assemblage**: Merge adjacent parcels to calculate combined site area and unified bulk envelopes.
 
-#### 📐 2. Architect View
+#### 📐 Architect View
 * **Parametric 3D Massing**: Dynamic setbacks, street-wall heights, and floor stacking tailored to NYC Zoning Resolution articles (ZR §23-662 / §23-664).
-* **Sky Exposure Plane (SEP) Solver**: Computes angular setback slopes for narrow (<75 ft) vs. wide (≥75 ft) streets.
-* **Use Group Matrix**: Interactive compliance directory for NYC Use Groups 1 through 18.
+* **Sky Exposure Plane (SEP)**: Computes angular setback slopes for narrow (<75 ft) vs. wide (≥75 ft) streets.
+* **Use Group Matrix**: Quick-reference directory for NYC Use Groups 1 through 18.
 
-#### 🏡 3. Resident & Community View
-* **Plain-English Translations**: Converts abstract zoning codes (e.g. *"R7A with C2-4 overlay, FAR 4.0"*) into understandable scale: 8 stories, ~80 ft height, ground-floor retail.
-* **Neighborhood Context**: Highlights required affordable housing units under MIH, shadow considerations, and permitted retail uses.
-* **Direct DOB Linkage**: One-click lookup in NYC DOB BIS / DOB NOW for active permits, filings, and violations.
+#### 🏡 Resident View
+* **Plain-English Translations**: Converts abstract zoning designations (e.g. *"R7A with C2-4 overlay, FAR 4.0"*) into readable context: 8 stories, ~80 ft height, ground-floor retail.
+* **Neighborhood Impact**: Highlights required affordable housing units under MIH, shadow considerations, and allowed commercial uses.
+* **DOB Lookup**: One-click links to active permits, filings, and violations in NYC DOB BIS and DOB NOW.
 
 ---
 
-## 3. Technical Architecture & Implementation
+## How It's Built
 
-### Architecture & Data Flow
+### Architecture
 
 ```mermaid
 flowchart TD
-    User([User: Selects Tax Lot / Address Search / Multi-Lot Assemblage]) --> Geosearch[NYC Planning Geosearch API & Carto SQL API]
+    User([User: Selects Lot / Address Search / Multi-Lot Assemblage]) --> Geosearch[NYC Planning Geosearch API & Carto SQL API]
     
-    subgraph Data_Pipeline [Spatial Ingestion & PLUTO Normalization]
+    subgraph Data_Pipeline [Data Ingestion & MapPLUTO]
         Geosearch --> MapPLUTO[(NYC MapPLUTO Database)]
         MapPLUTO --> Extractor[Extract Lot Geometry, BBL, FAR Limits, Overlays, Dimensions]
     end
 
-    subgraph Spatial_Engine [Client-Side Geometry & Massing Engine]
-        Extractor --> Sanitize[Turf.js: Geometry Sanitization & Appendage Pruning]
+    subgraph Spatial_Engine [Client-Side Geometry Engine]
+        Extractor --> Sanitize[Turf.js: Geometry Sanitization & Cleanup]
         Sanitize --> Offset[Straight-Edge Polygon Offsetting: straightPolygonOffset]
         Offset --> Viability[Viability Filter: Min Slab Width & Floor Area]
         Viability --> Extrude[MapLibre GL JS: 60 FPS 3D Parametric Extrusions]
@@ -105,13 +105,13 @@ flowchart TD
         GeminiChain --> GroundedAnswer[Plain-English Advice + Exact ZR §Citations + Dynamic Follow-Up Chips]
     end
 
-    Spatial_Engine & AI_Advisor --> Workbench[Interactive Workbench: 3D HUD, ScratchPad, Scenario Matrix & Print PDF Dossier]
+    Spatial_Engine & AI_Advisor --> Workbench[Interactive UI: 3D HUD, ScratchPad, Scenario Matrix & PDF Export]
 ```
 
-### Architectural & Geometry Engine Highlights
-* **Straight-Edge Mitered Offsetting**: Uses linear mitered polygon offsetting to maintain sharp 90° orthogonal building walls rather than rounded GIS buffers.
-* **Realistic Floor Viability Filtering**: Automatically enforces minimum 30-ft slab widths and 800 sq ft floor plate thresholds to prevent unbuildable paper-thin floor slices.
-* **Real-Time 3D Parametric Extrusions**: Generates stepped massing tiers, street-wall heights, and sky exposure planes at 60 FPS in MapLibre GL JS.
+### Geometry & 3D Massing Details
+* **Straight-Edge Mitered Offsetting**: Uses linear mitered polygon math instead of standard GIS rounded buffers to ensure sharp 90° planar walls for realistic buildings.
+* **Floor Viability Filtering**: Enforces a 30-foot minimum slab width and 800 sq ft floor plate threshold so massing envelopes don't produce unbuildable paper-thin floor slices.
+* **Client-Side Rendering**: Generates stepped massing tiers, street-wall heights, and sky exposure planes at 60 FPS in MapLibre GL JS without server-side 3D rendering overhead.
 
 ### Tech Stack & Repository Structure
 * **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4
@@ -164,13 +164,13 @@ _6_zoning/
 
 ---
 
-## 4. Getting Started & Local Development
+## Local Development
 
 ### Prerequisites
 * **Node.js**: `20.x` or higher
 * **npm** or **pnpm**
-* **Google Gemini API Key** (for ZR-Scout AI Consultant)
-* *(Optional)* **Supabase Project** with `pgvector` enabled (defaults to local vector store if omitted)
+* **Google Gemini API Key** (for ZR-Scout AI chat)
+* *(Optional)* **Supabase Project** with `pgvector` (falls back to local vector store if not set)
 
 ### 1. Clone the repository and install dependencies:
 ```bash
@@ -182,7 +182,7 @@ npm install
 ### 2. Set up environment variables:
 Create `.env.local` in the project root:
 ```bash
-# Required for ZR-Scout AI consultant
+# Required for ZR-Scout AI chat
 GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key
 
 # Optional: Supabase pgvector store (falls back to local vector store if omitted)
@@ -205,6 +205,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 5. License
+## License
 
-MIT License © 2026 CTC3PO. Built for architectural innovation, urban planning intelligence, and spatial computing excellence.
+MIT License © 2026 CTC3PO
