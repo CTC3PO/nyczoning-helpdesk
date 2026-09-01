@@ -52,26 +52,7 @@ export default function Map({ onOpenWizard }: MapProps) {
     console.log("Initializing MapLibre...");
     map.current = new maplibregl.Map({
       container: mapContainer.current,
-      style: {
-        version: 8,
-        sources: {
-          "carto-tiles": {
-            type: "raster",
-            tiles: ["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"],
-            tileSize: 256,
-            attribution: "&copy; CARTO",
-          },
-        },
-        layers: [
-          {
-            id: "carto-layer",
-            type: "raster",
-            source: "carto-tiles",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
+      style: "https://tiles.openfreemap.org/styles/positron",
       center: [lng, lat],
       zoom: zoom,
     });
@@ -79,6 +60,9 @@ export default function Map({ onOpenWizard }: MapProps) {
     map.current.on("load", () => {
       console.log("MapLibre loaded successfully");
       map.current?.resize();
+      if (map.current) {
+        createStripeImage(map.current);
+      }
 
       // Suppress MapLibre tile loading errors from crashing the Next.js overlay
       map.current?.on("error", (e) => {
@@ -441,28 +425,26 @@ export default function Map({ onOpenWizard }: MapProps) {
         const centroid = turf.centroid(lotGeometry);
         const [lng, lat] = centroid.geometry.coordinates;
         
-        // Fetch buildings within approx 0.5 mile (804m) from official ArcGIS source
-        // We use a bounding box for efficiency
-        const buffer = 0.008; // approx 800m in lat/lng degrees
-        const bbox = `${lng - buffer},${lat - buffer},${lng + buffer},${lat + buffer}`;
-        
-        const url = `https://services1.arcgis.com/dt9u7is79fN7uMv8/arcgis/rest/services/Building_Footprints_Latest/FeatureServer/0/query?where=1%3D1&geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&outFields=heightroof&returnGeometry=true&f=geojson`;
+        // Fetch building footprints within ~250m radius from NYC Open Data
+        const url = `https://data.cityofnewyork.us/resource/5zhs-2jue.json?$where=within_circle(the_geom, ${lat}, ${lng}, 250)&$limit=100`;
         
         const response = await fetch(url);
         const data = await response.json();
         
-        if (data.features) {
-          const features = data.features.map((f: any) => ({
-            type: 'Feature',
-            geometry: f.geometry,
-            properties: { height: parseFloat(f.properties.heightroof) || 20 }
-          }));
+        if (Array.isArray(data) && data.length > 0) {
+          const features = data
+            .filter((f: any) => f.the_geom)
+            .map((f: any) => ({
+              type: 'Feature',
+              geometry: f.the_geom,
+              properties: { height: parseFloat(f.height_roof) || 30 }
+            }));
           
           const source = map.current?.getSource("context-buildings") as maplibregl.GeoJSONSource;
           if (source && map.current) {
             source.setData({
               type: 'FeatureCollection',
-              features
+              features: features as any
             });
             map.current.setLayoutProperty('context-buildings-layer', 'visibility', 'visible');
           }
@@ -487,7 +469,7 @@ export default function Map({ onOpenWizard }: MapProps) {
         // Query DCM for nearest street features
         const buffer = 0.0005; // Tight buffer (~50m)
         const bbox = `${lng - buffer},${lat - buffer},${lng + buffer},${lat + buffer}`;
-        const url = `https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/DCM_Digital_City_Map/FeatureServer/0/query?geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&outFields=Record_ST,Feat_Type&returnGeometry=false&f=json`;
+        const url = `https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/DCM_Digital_City_Map/FeatureServer/0/query?geometry=${bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=Record_ST,Feat_Type&returnGeometry=false&f=json`;
         
         const response = await fetch(url);
         const data = await response.json();
@@ -497,12 +479,12 @@ export default function Map({ onOpenWizard }: MapProps) {
           // Avenues, Broadways, Boulevards, and many "St" in Midtown are wide.
           const wideKeywords = ['AVE', 'AVENUE', 'BROADWAY', 'BLVD', 'BOULEVARD', 'EXPWY', 'EXPRESSWAY', 'PKWY', 'PARKWAY', 'CANAL', 'CHAMBERS', '14 ST', '23 ST', '34 ST', '42 ST', '57 ST', '125 ST'];
           const isWide = data.features.some((f: any) => {
-            const name = (f.attributes.Record_ST || "").toUpperCase();
+            const name = (f.attributes?.Record_ST || "").toUpperCase();
             return wideKeywords.some(kw => name.includes(kw));
           });
           
           setIsWideStreet(isWide);
-          console.log(`Detected street: ${data.features[0].attributes.Record_ST}, Wide: ${isWide}`);
+          console.log(`Detected street: ${data.features[0].attributes?.Record_ST}, Wide: ${isWide}`);
         }
       } catch (err) {
         console.warn("Street width fetch failed:", err);
